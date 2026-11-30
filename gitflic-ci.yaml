@@ -1,0 +1,7 @@
+# Каркас CI. Jobs сборки и развёртывания пока не заданы.
+# Перед их реализацией задаются registry, runner, тег и DEPLOY_ROOT.
+image: docker:27-cli
+
+stages:
+  - build
+  - deploy

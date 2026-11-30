@@ -1,0 +1,19 @@
+# Контекст сборки содержит только сервер и Dockerfile локального образа.
+**
+!backend/
+!backend/Dockerfile
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/app/
+!backend/app/**
+!backend/alembic/
+!backend/alembic/**
+!backend/scripts/
+!backend/scripts/**
+!dev/
+!dev/Dockerfile.backend
+**/__pycache__/
+**/*.pyc
+**/.env
+**/*.key
