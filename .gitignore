@@ -21,7 +21,6 @@ backend/data/
 *.sqlite3
 .env
 .env.*
-!.env.example
 
 # ===== ML-модели / веса =====
 *.pt
@@ -97,3 +96,29 @@ coverage/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# Local infrastructure, models and certificates
+dev/.cache/
+backend/models/*
+!backend/models/.gitkeep
+backend/certs/*
+!backend/certs/.gitkeep
+*.pem
+*.key
+*.crt
+
+# Lock files and environment examples remain in Git
+!uv.lock
+!pubspec.lock
+!**/.python-version
+
+!.env.template
+!/dev/.env.example

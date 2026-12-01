@@ -1,0 +1,80 @@
+name: dmr-dev
+
+services:
+  db:
+    init: true
+    image: ${POSTGRES_IMAGE:-postgres:18}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dmr}
+      POSTGRES_USER: ${POSTGRES_USER:-dmr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${DEV_DB_PORT:-25432}:5432"
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  s3:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-dmr-dev}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dmr-dev-password}
+    volumes:
+      - s3-data:/data
+    ports:
+      - "127.0.0.1:${DEV_S3_PORT:-29000}:9000"
+      - "127.0.0.1:${DEV_S3_CONSOLE_PORT:-29001}:9001"
+
+  ldap:
+    image: bitnamilegacy/openldap:2.6
+    env_file:
+      - ./mocks/ldap/ldap.env
+    ports:
+      - "127.0.0.1:${DEV_LDAP_PORT:-21389}:1389"
+
+  backend:
+    build:
+      context: ..
+      dockerfile: dev/Dockerfile.backend
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+        UV_IMAGE: ${UV_IMAGE:-ghcr.io/astral-sh/uv:0.9.11}
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-dmr}:${POSTGRES_PASSWORD:-dev-password}@db:5432/${POSTGRES_DB:-dmr}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret}
+      ACCESS_TOKEN_TTL_SECONDS: 900
+      REFRESH_TOKEN_TTL_SECONDS: 604800
+      LDAP_URL: ldap://ldap:1389
+      LDAP_BASE_DN: dc=dmr,dc=local
+      ALLOWED_NETWORKS: 0.0.0.0/0
+      S3_ENDPOINT_URL: http://s3:9000
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-dmr-dev}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-dmr-dev-password}
+      S3_BUCKET: ${S3_BUCKET:-dmr-dataset}
+      S3_REGION: us-east-1
+      OCR_DEVICE: cpu
+      OCR_CPU_THREADS: 2
+      MODELS_DIR: /app/models
+    volumes:
+      - ../backend/app:/app/app:ro
+      - ../backend/models:/app/models:ro
+    ports:
+      - "127.0.0.1:${DEV_BACKEND_PORT:-28000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      s3:
+        condition: service_started
+      ldap:
+        condition: service_started
+
+volumes:
+  postgres-data:
+  s3-data:
