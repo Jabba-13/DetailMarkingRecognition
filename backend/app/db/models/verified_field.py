@@ -16,8 +16,8 @@ class VerifiedField(Base):
     )
 
     id = mapped_column(BigInteger, primary_key=True)
-    recognition_id = mapped_column(
-        Uuid, ForeignKey("recognition.id", ondelete="RESTRICT"), nullable=False
+    marking_photo_id = mapped_column(
+        Uuid, ForeignKey("marking_photo.id", ondelete="RESTRICT"), nullable=False
     )
     field_class_id = mapped_column(
         BigInteger, ForeignKey("field_class.id", ondelete="RESTRICT"), nullable=False
@@ -25,5 +25,5 @@ class VerifiedField(Base):
     confirmed_text = mapped_column(Text, nullable=False)
     polygon = mapped_column(JSONB, nullable=False)
 
-    recognition = relationship("Recognition", back_populates="verified_fields")
+    photo = relationship("MarkingPhoto", back_populates="verified_fields")
     field_class = relationship("FieldClass", back_populates="verified_fields")
