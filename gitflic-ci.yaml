@@ -1,7 +1,48 @@
-# Каркас CI. Jobs сборки и развёртывания пока не заданы.
-# Перед их реализацией задаются registry, runner, тег и DEPLOY_ROOT.
-image: docker:27-cli
+image: gitflic.pzm.su/docker:latest
 
 stages:
   - build
   - deploy
+
+variables:
+  DOCKER_IMAGE_BACKEND: "$CI_REGISTRY_IMAGE/dmr-backend"
+  DOCKER_IMAGE_FRONTEND: "$CI_REGISTRY_IMAGE/dmr-frontend"
+  TAG: "$CI_COMMIT_SHA"
+
+.generate_env: &generate_env
+  - cp .env.template .env
+
+build_local:
+  stage: build
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - *generate_env
+  script:
+    - docker build -t "$DOCKER_IMAGE_BACKEND:$TAG" -f "$CI_PROJECT_DIR/backend/Dockerfile" "$CI_PROJECT_DIR"
+    - docker build -t "$DOCKER_IMAGE_FRONTEND:$TAG" -f "$CI_PROJECT_DIR/frontend/Dockerfile" "$CI_PROJECT_DIR"
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker push "$DOCKER_IMAGE_BACKEND:$TAG"
+    - docker push "$DOCKER_IMAGE_FRONTEND:$TAG"
+  tags:
+    - local 
+  only:
+    - main
+
+deploy_dmr:
+  stage: deploy
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker network inspect tps >/dev/null 2>&1 || docker network create tps
+    - *generate_env
+  script:
+    - docker compose config --quiet
+    - docker compose pull
+    - docker compose down
+    - docker compose up -d --no-build --wait
+  environment:
+    name: dmr-production
+  only:
+    - main
+  tags:
+    - pzm-videoanalitica2
+  when: manual
