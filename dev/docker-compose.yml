@@ -3,13 +3,13 @@ name: dmr-dev
 services:
   db:
     init: true
-    image: ${POSTGRES_IMAGE:-postgres:18}
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-dmr}
       POSTGRES_USER: ${POSTGRES_USER:-dmr}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password}
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - postgres-data:/var/lib/postgresql/data
     ports:
       - "127.0.0.1:${DEV_DB_PORT:-25432}:5432"
     healthcheck:
@@ -35,7 +35,9 @@ services:
     env_file:
       - ./mocks/ldap/ldap.env
     ports:
-      - "127.0.0.1:${DEV_LDAP_PORT:-21389}:1389"
+      - "127.0.0.1:${DEV_LDAP_PORT:-21389}:1636"
+    volumes:
+      - ./.cache/ldap:/certs:ro,z
 
   backend:
     build:
@@ -44,27 +46,41 @@ services:
       args:
         PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
         UV_IMAGE: ${UV_IMAGE:-ghcr.io/astral-sh/uv:0.9.11}
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-proxy-headers
     environment:
-      APP_ENV: development
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-dmr}:${POSTGRES_PASSWORD:-dev-password}@db:5432/${POSTGRES_DB:-dmr}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret}
-      ACCESS_TOKEN_TTL_SECONDS: 900
-      REFRESH_TOKEN_TTL_SECONDS: 604800
-      LDAP_URL: ldap://ldap:1389
-      LDAP_BASE_DN: dc=dmr,dc=local
-      ALLOWED_NETWORKS: 0.0.0.0/0
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in dev/.env}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in dev/.env}
+      DATA_DIR: ${DATA_DIR:?Set DATA_DIR in dev/.env}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:?Set NVIDIA_DRIVER_CAPABILITIES in dev/.env}
+      ACCESS_MINUTES: ${ACCESS_MINUTES:?Set ACCESS_MINUTES in dev/.env}
+      REFRESH_DAYS: ${REFRESH_DAYS:?Set REFRESH_DAYS in dev/.env}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:?Set LOGIN_MAX_ATTEMPTS in dev/.env}
+      LOGIN_BLOCK_SECONDS: ${LOGIN_BLOCK_SECONDS:?Set LOGIN_BLOCK_SECONDS in dev/.env}
+      ALLOWED_NETWORKS: ${ALLOWED_NETWORKS:?Set ALLOWED_NETWORKS in dev/.env}
+      LDAP_SERVER: ${LDAP_SERVER:?Set LDAP_SERVER in dev/.env}
+      LDAP_PORT: ${LDAP_PORT:?Set LDAP_PORT in dev/.env}
+      LDAP_SECURITY: ${LDAP_SECURITY:?Set LDAP_SECURITY in dev/.env}
+      LDAP_BIND_USER: ${LDAP_BIND_USER:?Set LDAP_BIND_USER in dev/.env}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:?Set LDAP_BIND_PASSWORD in dev/.env}
+      LDAP_CA_CERT: ${LDAP_CA_CERT:?Set LDAP_CA_CERT in dev/.env}
+      LDAP_CERT_NAMES: ${LDAP_CERT_NAMES?Set LDAP_CERT_NAMES in dev/.env; empty is allowed}
+      LDAP_SEARCH_BASE: ${LDAP_SEARCH_BASE:?Set LDAP_SEARCH_BASE in dev/.env}
+      LDAP_USER_ATTR: ${LDAP_USER_ATTR:?Set LDAP_USER_ATTR in dev/.env}
+      LDAP_OBJECT_CLASS: ${LDAP_OBJECT_CLASS:?Set LDAP_OBJECT_CLASS in dev/.env}
+      LDAP_TIMEOUT_S: ${LDAP_TIMEOUT_S:?Set LDAP_TIMEOUT_S in dev/.env}
+      YOLO_DEVICE: ${YOLO_DEVICE:?Set YOLO_DEVICE in dev/.env}
+      WEIGHTS_PATH_YOLO: ${WEIGHTS_PATH_YOLO:?Set WEIGHTS_PATH_YOLO in dev/.env}
+      WEIGHTS_PATH_PADDLE: ${WEIGHTS_PATH_PADDLE:?Set WEIGHTS_PATH_PADDLE in dev/.env}
       S3_ENDPOINT_URL: http://s3:9000
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-dmr-dev}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-dmr-dev-password}
       S3_BUCKET: ${S3_BUCKET:-dmr-dataset}
       S3_REGION: us-east-1
-      OCR_DEVICE: cpu
-      OCR_CPU_THREADS: 2
-      MODELS_DIR: /app/models
     volumes:
       - ../backend/app:/app/app:ro
       - ../backend/models:/app/models:ro
+      - ./.cache/ldap/ca.crt:/certs/ca.crt:ro,z
     ports:
       - "127.0.0.1:${DEV_BACKEND_PORT:-28000}:8000"
     depends_on:
