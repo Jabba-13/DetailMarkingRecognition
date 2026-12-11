@@ -3,6 +3,7 @@
 import os
 
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy import create_engine, pool
 
 from app.db import models  # noqa: F401 — регистрация таблиц в Base.metadata
@@ -26,6 +27,7 @@ def run_migrations_online(database_url: str) -> None:
         engine.dispose()
 
 
+load_dotenv(".env")
 database_url = os.environ.get("DATABASE_URL")
 if not database_url:
     raise RuntimeError("Укажите DATABASE_URL для запуска миграций.")

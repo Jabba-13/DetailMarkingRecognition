@@ -6,7 +6,6 @@ stages:
 
 variables:
   DOCKER_IMAGE_BACKEND: "$CI_REGISTRY_IMAGE/dmr-backend"
-  DOCKER_IMAGE_FRONTEND: "$CI_REGISTRY_IMAGE/dmr-frontend"
   TAG: "$CI_COMMIT_SHA"
 
 .generate_env: &generate_env
@@ -18,11 +17,9 @@ build_local:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - *generate_env
   script:
-    - docker build -t "$DOCKER_IMAGE_BACKEND:$TAG" -f "$CI_PROJECT_DIR/backend/Dockerfile" "$CI_PROJECT_DIR"
-    - docker build -t "$DOCKER_IMAGE_FRONTEND:$TAG" -f "$CI_PROJECT_DIR/frontend/Dockerfile" "$CI_PROJECT_DIR"
+    - docker build --build-arg BACKEND_BASE_IMAGE --build-arg PYPI_INDEX_URL -t "$DOCKER_IMAGE_BACKEND:$TAG" -f "$CI_PROJECT_DIR/backend/Dockerfile" "$CI_PROJECT_DIR"
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker push "$DOCKER_IMAGE_BACKEND:$TAG"
-    - docker push "$DOCKER_IMAGE_FRONTEND:$TAG"
   tags:
     - local 
   only:
@@ -32,7 +29,7 @@ deploy_dmr:
   stage: deploy
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker network inspect tps >/dev/null 2>&1 || docker network create tps
+    - docker network inspect dmr >/dev/null 2>&1 || docker network create dmr
     - *generate_env
   script:
     - docker compose config --quiet

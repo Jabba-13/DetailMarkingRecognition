@@ -11,12 +11,14 @@ class ApiException implements Exception {
   final String message;
   final int? statusCode;
   final List<dynamic>? details;
+  final int? retryAfterSeconds;
 
   ApiException({
     required this.code,
     required this.message,
     this.statusCode,
     this.details,
+    this.retryAfterSeconds,
   });
 
   factory ApiException.fromDioException(DioException e) {
@@ -38,16 +40,10 @@ class ApiException implements Exception {
       );
     }
     if (t == DioExceptionType.cancel) {
-      return ApiException(
-        code: 'CANCELLED',
-        message: 'Запрос отменён',
-      );
+      return ApiException(code: 'CANCELLED', message: 'Запрос отменён');
     }
     if (t == DioExceptionType.badCertificate) {
-      return ApiException(
-        code: 'BAD_CERT',
-        message: 'Ошибка сертификата',
-      );
+      return ApiException(code: 'BAD_CERT', message: 'Ошибка сертификата');
     }
 
     // t == DioExceptionType.badResponse — разбираем тело ответа
@@ -64,16 +60,18 @@ class ApiException implements Exception {
       // Поддерживаем оба формата:
       //   {"error": {...}}                 — как в документе проектирования
       //   {"detail": {"error": {...}}}     — дефолт FastAPI HTTPException
-      final err = data['error'] ??
-          (data['detail'] is Map
-              ? (data['detail'] as Map)['error']
-              : null);
+      final err =
+          data['error'] ??
+          (data['detail'] is Map ? (data['detail'] as Map)['error'] : null);
       if (err is Map) {
         return ApiException(
           code: err['code']?.toString() ?? 'UNKNOWN',
           message: err['message']?.toString() ?? 'Ошибка',
           statusCode: response.statusCode,
           details: err['details'] is List ? err['details'] as List : null,
+          retryAfterSeconds: int.tryParse(
+            response.headers.value('retry-after') ?? '',
+          ),
         );
       }
     }
@@ -88,6 +86,8 @@ class ApiException implements Exception {
   @override
   String toString() => 'ApiException($code): $message';
 
+  bool get isSessionError => statusCode == 401 && code != invalidCredentials;
+
   // === Коды ошибок бэкенда (см. раздел «Ошибки» в документе проектирования) ===
 
   static const invalidRequest = 'INVALID_REQUEST';
@@ -95,7 +95,7 @@ class ApiException implements Exception {
   static const accessTokenExpired = 'ACCESS_TOKEN_EXPIRED';
   static const invalidAccessToken = 'INVALID_ACCESS_TOKEN';
   static const invalidRefreshToken = 'INVALID_REFRESH_TOKEN';
-  static const networkNotAllowed = 'NETWORK_NOT_ALLOWED';
+  static const loginRateLimited = 'LOGIN_RATE_LIMITED';
   static const recognitionNotFound = 'RECOGNITION_NOT_FOUND';
   static const resultAlreadyConfirmed = 'RESULT_ALREADY_CONFIRMED';
   static const imageTooLarge = 'IMAGE_TOO_LARGE';

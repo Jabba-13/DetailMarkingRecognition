@@ -6,9 +6,6 @@ class FieldClass {
   FieldClass({required this.id, required this.name});
 
   factory FieldClass.fromJson(Map<String, dynamic> json) {
-    return FieldClass(
-      id: json['id'],
-      name: json['name'],
-    );
+    return FieldClass(id: json['id'], name: json['name']);
   }
 }

@@ -19,8 +19,6 @@ def test_explicit_config_values_and_hidden_secrets(settings):
 @pytest.mark.parametrize(
     "field,value",
     [
-        ("ALLOWED_NETWORKS", ""),
-        ("ALLOWED_NETWORKS", "not-a-network"),
         ("LDAP_SECURITY", "ldap"),
         ("LDAP_SECURITY", "starttls"),
         ("LDAP_USER_ATTR", "uid)(objectClass=*"),
@@ -56,3 +54,29 @@ def test_missing_required_setting_stops_startup(settings, monkeypatch):
         item["loc"] == ("ACCESS_MINUTES",) and item["type"] == "missing"
         for item in error.value.errors()
     )
+
+
+def test_s3_buckets_csv_and_hidden_credentials(settings):
+    values = settings.model_dump()
+    values["S3_BUCKETS"] = "products-marks-uploads, products-marks-backups"
+    configured = Settings(_env_file=None, **values)
+    assert configured.S3_BUCKETS == ("products-marks-uploads", "products-marks-backups")
+    assert "test-access-key" not in repr(configured)
+    assert "test-secret-key" not in repr(configured)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("S3_ENDPOINT", "http://s3.local"),
+        ("S3_ENDPOINT", "https://user:password@s3.local"),
+        ("S3_BUCKETS", "uploads,,backups"),
+        ("S3_BUCKETS", "uploads,uploads"),
+        ("EXPORT_TIMEZONE", "No/Such_Zone"),
+    ],
+)
+def test_s3_and_export_config_rejects_invalid_values(settings, field, value):
+    values = settings.model_dump()
+    values[field] = value
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **values)

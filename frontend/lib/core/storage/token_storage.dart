@@ -1,53 +1,73 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../features/auth/domain/auth_tokens.dart';
+
 class TokenStorage {
-  static const mockPrefix = 'mock_';
-  static const _kAccess = 'access_token';
-  static const _kRefresh = 'refresh_token';
-  static const _kAttempts = 'failed_attempts';
-  static const _kBlockedUntil = 'blocked_until';
+  TokenStorage({FlutterSecureStorage? storage})
+    : _storage = storage ?? const FlutterSecureStorage();
 
-  final _storage = const FlutterSecureStorage();
+  static const _tokensKey = 'auth_tokens';
+  final FlutterSecureStorage _storage;
 
-  Future<void> saveTokens(String access, String refresh) async {
-    await _storage.write(key: _kAccess, value: access);
-    await _storage.write(key: _kRefresh, value: refresh);
+  // Пара токенов записывается целиком. Выход ждёт уже начатой записи.
+  static Future<void> _pendingWrite = Future<void>.value();
+
+  Future<void> _write(Future<void> Function() action) {
+    final next = _pendingWrite.then((_) => action());
+    _pendingWrite = next.catchError((Object _) {});
+    return next;
   }
 
-  Future<String?> getAccessToken() => _storage.read(key: _kAccess);
-  Future<String?> getRefreshToken() => _storage.read(key: _kRefresh);
+  Future<void> saveTokens(String access, String refresh) => _write(
+    () => _storage.write(
+      key: _tokensKey,
+      value: jsonEncode(
+        AuthTokens(accessToken: access, refreshToken: refresh).toJson(),
+      ),
+    ),
+  );
 
-  Future<bool> isMockMode() async {
-    final t = await getAccessToken();
-    return t != null && t.startsWith(mockPrefix);
+  Future<AuthTokens?> readTokens() async {
+    await _pendingWrite;
+    final value = await _storage.read(key: _tokensKey);
+    if (value != null) {
+      try {
+        return AuthTokens.fromJson(jsonDecode(value) as Map<String, dynamic>);
+      } on FormatException {
+        await clearAll();
+        return null;
+      } on TypeError {
+        await clearAll();
+        return null;
+      }
+    }
+
+    // Читаем токены предыдущей версии приложения.
+    final access = await _storage.read(key: 'access_token');
+    final refresh = await _storage.read(key: 'refresh_token');
+    if (access == null ||
+        refresh == null ||
+        access.startsWith('mock_') ||
+        refresh.startsWith('mock_')) {
+      return null;
+    }
+    return AuthTokens(accessToken: access, refreshToken: refresh);
   }
 
-  Future<void> clearAll() async {
-    await _storage.delete(key: _kAccess);
-    await _storage.delete(key: _kRefresh);
-  }
+  Future<String?> getAccessToken() async => (await readTokens())?.accessToken;
+  Future<String?> getRefreshToken() async => (await readTokens())?.refreshToken;
 
-  // --- попытки входа ---
-  Future<int> getFailedAttempts() async {
-    final v = await _storage.read(key: _kAttempts);
-    return int.tryParse(v ?? '0') ?? 0;
-  }
-
-  Future<void> setFailedAttempts(int n) async {
-    await _storage.write(key: _kAttempts, value: n.toString());
-  }
-
-  Future<DateTime?> getBlockedUntil() async {
-    final v = await _storage.read(key: _kBlockedUntil);
-    return v == null ? null : DateTime.tryParse(v);
-  }
-
-  Future<void> setBlockedUntil(DateTime dt) async {
-    await _storage.write(key: _kBlockedUntil, value: dt.toIso8601String());
-  }
-
-  Future<void> resetAttempts() async {
-    await _storage.delete(key: _kAttempts);
-    await _storage.delete(key: _kBlockedUntil);
-  }
+  Future<void> clearAll() => _write(() async {
+    for (final key in [
+      _tokensKey,
+      'access_token',
+      'refresh_token',
+      'failed_attempts',
+      'blocked_until',
+    ]) {
+      await _storage.delete(key: key);
+    }
+  });
 }

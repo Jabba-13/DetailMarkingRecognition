@@ -27,8 +27,8 @@ class FieldCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Container(
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade400), 
-          borderRadius: BorderRadius.circular(2)
+          border: Border.all(color: Colors.grey.shade400),
+          borderRadius: BorderRadius.circular(2),
         ),
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -41,20 +41,23 @@ class FieldCard extends StatelessWidget {
                   children: [
                     Text(
                       (index + 1).toString().padLeft(2, '0'),
-                      style: const TextStyle(fontSize: 12, color: Colors.black54),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     InkWell(
-                      onTap: onClassTap,
+                      onTap: isSaving ? null : onClassTap,
                       child: Row(
                         children: [
                           Text(
-                            className, 
+                            className,
                             style: const TextStyle(
-                              fontWeight: FontWeight.w500, 
-                              decoration: TextDecoration.underline, 
-                              fontSize: 13
-                            )
+                              fontWeight: FontWeight.w500,
+                              decoration: TextDecoration.underline,
+                              fontSize: 13,
+                            ),
                           ),
                           const Icon(Icons.arrow_drop_down, size: 16),
                         ],
@@ -65,20 +68,24 @@ class FieldCard extends StatelessWidget {
                 Row(
                   children: [
                     InkWell(
-                      onTap: onAreaTap,
+                      onTap: isSaving ? null : onAreaTap,
                       child: const Text(
-                        'Область', 
+                        'Область',
                         style: TextStyle(
-                          decoration: TextDecoration.underline, 
-                          fontSize: 13, 
-                          color: Colors.black87
-                        )
+                          decoration: TextDecoration.underline,
+                          fontSize: 13,
+                          color: Colors.black87,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 16),
                     InkWell(
-                      onTap: onDeleteTap, 
-                      child: const Icon(Icons.close, size: 18, color: Colors.black54)
+                      onTap: isSaving ? null : onDeleteTap,
+                      child: const Icon(
+                        Icons.close,
+                        size: 18,
+                        color: Colors.black54,
+                      ),
                     ),
                   ],
                 ),
@@ -88,13 +95,23 @@ class FieldCard extends StatelessWidget {
             TextField(
               controller: textController,
               enabled: !isSaving,
+              maxLength: 4096,
+              autocorrect: false,
+              enableSuggestions: false,
               style: const TextStyle(fontSize: 14),
               decoration: const InputDecoration(
-                isDense: true, 
-                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12), 
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
                 border: OutlineInputBorder(),
-                enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.black26)),
-                focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.black87)),
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.black26),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.black87),
+                ),
               ),
             ),
           ],

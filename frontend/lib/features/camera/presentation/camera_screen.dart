@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
+
 import '../../auth/presentation/logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -7,17 +12,22 @@ import 'photo_preview_screen.dart';
 import '../../../features/recognition/presentation/widgets/exit_confirmation_dialog.dart';
 
 class CameraScreen extends StatefulWidget {
-  final bool showSuccessMessage;
-  const CameraScreen({super.key, this.showSuccessMessage = false});
+  const CameraScreen({super.key});
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<CameraScreen> {
+class _CameraScreenState extends State<CameraScreen>
+    with WidgetsBindingObserver {
   CameraController? _controller;
   bool _isCameraInitialized = false;
-  bool _isFabVisible = true;
+  bool _initializing = false;
+  bool _takingPicture = false;
+  bool _showingPhoto = false;
+  bool _appActive = true;
+  bool _changingZoom = false;
+  int _generation = 0;
   String? _cameraError;
 
   double _currentZoomLevel = 1.0;
@@ -28,81 +38,170 @@ class _CameraScreenState extends State<CameraScreen> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 500), _initCamera);
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
 
-    if (widget.showSuccessMessage) {
-      _isFabVisible = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(
-              content: Text('Результат успешно сохранен!'),
-              backgroundColor: AppColors.success,
-              behavior: SnackBarBehavior.floating,
-              duration: Duration(seconds: 2),
-            ))
-            .closed
-            .then((_) {
-          if (mounted) setState(() => _isFabVisible = true);
-        });
-      });
+  Future<void> _releaseCamera() async {
+    _generation++;
+    final controller = _controller;
+    _controller = null;
+    if (mounted) setState(() => _isCameraInitialized = false);
+    try {
+      await controller?.dispose();
+    } on CameraException {
+      // Контроллер мог уже закрыться при смене состояния приложения.
     }
   }
 
   Future<void> _initCamera() async {
+    if (!mounted ||
+        _initializing ||
+        _showingPhoto ||
+        !_appActive ||
+        _controller?.value.isInitialized == true)
+      return;
+    _initializing = true;
+    final generation = ++_generation;
     setState(() => _cameraError = null);
+    CameraController? candidate;
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) throw 'Камеры не обнаружены';
-
+      if (!mounted || generation != _generation) return;
+      if (cameras.isEmpty)
+        throw CameraException('NO_CAMERA', 'Камера не найдена');
       final back = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
+        (camera) => camera.lensDirection == CameraLensDirection.back,
         orElse: () => cameras.first,
       );
-
-      _controller =
-          CameraController(back, ResolutionPreset.max, enableAudio: false);
-      await _controller!.initialize();
-      _minAvailableZoom = await _controller!.getMinZoomLevel();
-      _maxAvailableZoom = await _controller!.getMaxZoomLevel();
-
-      if (mounted) setState(() => _isCameraInitialized = true);
-    } catch (e) {
-      if (mounted) {
+      candidate = CameraController(
+        back,
+        ResolutionPreset.veryHigh,
+        enableAudio: false,
+      );
+      _controller = candidate;
+      await candidate.initialize();
+      await candidate.lockCaptureOrientation(DeviceOrientation.portraitUp);
+      final minZoom = await candidate.getMinZoomLevel();
+      final maxZoom = await candidate.getMaxZoomLevel();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _minAvailableZoom = minZoom;
+        _maxAvailableZoom = maxZoom;
+        _currentZoomLevel = minZoom;
+        _isCameraInitialized = true;
+      });
+    } catch (error) {
+      if (identical(_controller, candidate)) _controller = null;
+      await candidate?.dispose();
+      if (mounted && generation == _generation) {
         setState(() {
           _isCameraInitialized = false;
-          _cameraError = 'Не удалось получить доступ к камере: $e';
+          _cameraError =
+              error is CameraException &&
+                  [
+                    'CameraAccessDenied',
+                    'CameraAccessDeniedWithoutPrompt',
+                    'CameraAccessRestricted',
+                  ].contains(error.code)
+              ? 'Разрешите доступ к камере в настройках приложения.'
+              : 'Не удалось запустить камеру. Повторите попытку.';
         });
+      }
+    } finally {
+      _initializing = false;
+      if (mounted &&
+          _appActive &&
+          !_showingPhoto &&
+          generation != _generation &&
+          _controller == null) {
+        _initCamera();
       }
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    if (_appActive) {
+      _initCamera();
+    } else {
+      unawaited(_releaseCamera());
+    }
+  }
+
+  @override
   void dispose() {
-    _controller?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _generation++;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) unawaited(controller.dispose());
     super.dispose();
   }
 
   Future<void> _takePicture() async {
-    if (_controller == null || !_controller!.value.isInitialized) return;
+    final controller = _controller;
+    if (_takingPicture || controller == null || !controller.value.isInitialized)
+      return;
+    setState(() => _takingPicture = true);
+    File? photo;
     try {
-      final picture = await _controller!.takePicture();
-      await _controller!.pausePreview();
-      if (mounted) {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PhotoPreviewScreen(imagePath: picture.path),
+      final picture = await controller.takePicture();
+      photo = File(picture.path);
+      if (!mounted) return;
+      _showingPhoto = true;
+      await _releaseCamera();
+      if (!mounted) return;
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PhotoPreviewScreen(imagePath: picture.path),
+        ),
+      );
+      if (mounted && saved == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Результат успешно сохранён!'),
+            backgroundColor: AppColors.success,
           ),
         );
-        await _controller!.resumePreview();
       }
-    } catch (e) {
+    } on CameraException {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Не удалось сделать снимок: $e'),
-          backgroundColor: AppColors.error,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Не удалось сделать снимок. Повторите попытку.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
+    } finally {
+      _showingPhoto = false;
+      if (mounted) {
+        setState(() => _takingPicture = false);
+        _initCamera();
+      }
+      if (photo != null) {
+        try {
+          await photo.delete();
+        } on FileSystemException {
+          /* Уже удалено. */
+        }
+      }
+    }
+  }
+
+  Future<void> _setZoom(double zoom) async {
+    if (_changingZoom || _controller == null) return;
+    _changingZoom = true;
+    try {
+      await _controller!.setZoomLevel(zoom);
+      _currentZoomLevel = zoom;
+    } on CameraException {
+      // Камера могла освободиться при сворачивании приложения.
+    } finally {
+      _changingZoom = false;
     }
   }
 
@@ -113,10 +212,12 @@ class _CameraScreenState extends State<CameraScreen> {
         title: const Text('Съёмка маркировки'),
         actions: [
           TextButton(
-            onPressed: () => ExitConfirmationDialog.show(
-              context,
-              onConfirm: () => LogoutService.perform(context),
-            ),
+            onPressed: _takingPicture
+                ? null
+                : () => ExitConfirmationDialog.show(
+                    context,
+                    onConfirm: () => LogoutService.perform(context),
+                  ),
             child: Text(
               'Выход',
               style: AppTextStyles.body.copyWith(
@@ -137,11 +238,17 @@ class _CameraScreenState extends State<CameraScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.no_photography_outlined,
-                size: 48, color: AppColors.textSecondary),
+            const Icon(
+              Icons.no_photography_outlined,
+              size: 48,
+              color: AppColors.textSecondary,
+            ),
             const SizedBox(height: 16),
-            Text(_cameraError!,
-                textAlign: TextAlign.center, style: AppTextStyles.body),
+            Text(
+              _cameraError!,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.body,
+            ),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _initCamera,
@@ -160,8 +267,7 @@ class _CameraScreenState extends State<CameraScreen> {
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          Text('Поместите одну маркировку в кадр',
-              style: AppTextStyles.body),
+          Text('Поместите одну маркировку в кадр', style: AppTextStyles.body),
           const SizedBox(height: 16),
           Expanded(
             child: Container(
@@ -175,10 +281,11 @@ class _CameraScreenState extends State<CameraScreen> {
                   onScaleStart: (_) => _baseZoomLevel = _currentZoomLevel,
                   onScaleUpdate: (d) {
                     if (_controller!.value.isInitialized) {
-                      final z = (_baseZoomLevel * d.scale)
-                          .clamp(_minAvailableZoom, _maxAvailableZoom);
-                      _controller!.setZoomLevel(z);
-                      _currentZoomLevel = z;
+                      final z = (_baseZoomLevel * d.scale).clamp(
+                        _minAvailableZoom,
+                        _maxAvailableZoom,
+                      );
+                      _setZoom(z);
                     }
                   },
                   child: CameraPreview(_controller!),
@@ -205,14 +312,18 @@ class _CameraScreenState extends State<CameraScreen> {
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
-              onPressed: _isFabVisible ? _takePicture : null,
-              child: Text('Снять',
-                  style: AppTextStyles.button.copyWith(fontSize: 18)),
+              onPressed: !_takingPicture ? _takePicture : null,
+              child: Text(
+                'Снять',
+                style: AppTextStyles.button.copyWith(fontSize: 18),
+              ),
             ),
           ),
           const SizedBox(height: 12),
-          Text('Весь текст должен быть резким и читаемым',
-              style: AppTextStyles.caption),
+          Text(
+            'Весь текст должен быть резким и читаемым',
+            style: AppTextStyles.caption,
+          ),
         ],
       ),
     );

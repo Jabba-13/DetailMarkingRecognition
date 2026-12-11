@@ -13,9 +13,10 @@
         android:required="false" />
 
     <application
-        android:label="detail_marking_recognition"
+        android:label="Распознавание маркировки"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
         android:usesCleartextTraffic="true">
         <!--
             usesCleartextTraffic="true" нужен, только если бэкенд работает по HTTP

@@ -1,11 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
+
 import '../domain/recognition_result.dart';
 import '../domain/field_class.dart';
 import '../data/recognition_api.dart';
-import '../../camera/presentation/camera_screen.dart';
 import '../../auth/presentation/logout_service.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -17,13 +18,11 @@ import 'marking_modal_screen.dart';
 
 class _EditableField {
   int fieldClassId;
-  String? originalText;
   TextEditingController textController;
   List<List<double>> polygon;
 
   _EditableField({
     required this.fieldClassId,
-    this.originalText,
     required String text,
     required this.polygon,
   }) : textController = TextEditingController(text: text);
@@ -32,11 +31,13 @@ class _EditableField {
 class RecognitionFormScreen extends StatefulWidget {
   final String imagePath;
   final RecognitionResult result;
+  final RecognitionApi? api;
 
   const RecognitionFormScreen({
     super.key,
     required this.imagePath,
     required this.result,
+    this.api,
   });
 
   @override
@@ -46,10 +47,11 @@ class RecognitionFormScreen extends StatefulWidget {
 class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
   late List<_EditableField> _fields;
   bool _isSaving = false;
-  final _api = RecognitionApi();
+  late final _api = widget.api ?? RecognitionApi();
 
   List<FieldClass> _availableClasses = [];
-  int _unknownClassId = 3;
+  int? _unknownClassId;
+  ui.Image? _sourceImage;
   bool _isLoadingClasses = true;
 
   double _realImageWidth = 1000;
@@ -59,12 +61,13 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
   void initState() {
     super.initState();
     _fields = widget.result.detectedFields
-        .map((f) => _EditableField(
-              fieldClassId: f.fieldClassId,
-              originalText: f.suggestedText,
-              text: f.suggestedText ?? '',
-              polygon: f.polygon,
-            ))
+        .map(
+          (f) => _EditableField(
+            fieldClassId: f.fieldClassId,
+            text: f.suggestedText ?? '',
+            polygon: f.polygon.map((point) => List<double>.of(point)).toList(),
+          ),
+        )
         .toList();
     _loadRealImageSize();
     _loadClasses();
@@ -82,7 +85,7 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
         });
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      if (mounted && !e.isSessionError) {
         setState(() => _isLoadingClasses = false);
         ErrorModal.show(
           context,
@@ -104,15 +107,19 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
       final image = await decodeImageFromList(bytes);
       if (mounted) {
         setState(() {
+          _sourceImage = image;
           _realImageWidth = image.width.toDouble();
           _realImageHeight = image.height.toDouble();
         });
+      } else {
+        image.dispose();
       }
     } catch (_) {}
   }
 
   @override
   void dispose() {
+    _sourceImage?.dispose();
     for (final f in _fields) {
       f.textController.dispose();
     }
@@ -126,72 +133,14 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
     );
   }
 
-  bool _isValidPolygon(List<List<double>> polygon) {
-    if (polygon.length < 3) return false;
-
-    final w = widget.result.imageWidth.toDouble();
-    final h = widget.result.imageHeight.toDouble();
-    for (final p in polygon) {
-      if (p.length < 2) return false;
-      if (!p[0].isFinite || !p[1].isFinite) return false;
-      if (p[0] < 0 || p[0] > w) return false;
-      if (p[1] < 0 || p[1] > h) return false;
-    }
-
-    double area = 0;
-    for (int i = 0; i < polygon.length; i++) {
-      final a = polygon[i];
-      final b = polygon[(i + 1) % polygon.length];
-      area += a[0] * b[1] - b[0] * a[1];
-    }
-    if ((area / 2).abs() < 1.0) return false;
-
-    for (int i = 0; i < polygon.length; i++) {
-      for (int j = i + 1; j < polygon.length; j++) {
-        if (j == i + 1) continue;
-        if (i == 0 && j == polygon.length - 1) continue;
-        if (_segmentsIntersect(
-          polygon[i],
-          polygon[(i + 1) % polygon.length],
-          polygon[j],
-          polygon[(j + 1) % polygon.length],
-        )) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  double _cross(List<double> a, List<double> b, List<double> c) =>
-      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-
-  bool _onSegment(List<double> a, List<double> b, List<double> c) =>
-      c[0] >= min(a[0], b[0]) &&
-      c[0] <= max(a[0], b[0]) &&
-      c[1] >= min(a[1], b[1]) &&
-      c[1] <= max(a[1], b[1]);
-
-  bool _segmentsIntersect(
-      List<double> p1, List<double> p2, List<double> p3, List<double> p4) {
-    final d1 = _cross(p3, p4, p1);
-    final d2 = _cross(p3, p4, p2);
-    final d3 = _cross(p1, p2, p3);
-    final d4 = _cross(p1, p2, p4);
-
-    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
-        ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
-      return true;
-    }
-    if (d1 == 0 && _onSegment(p3, p4, p1)) return true;
-    if (d2 == 0 && _onSegment(p3, p4, p2)) return true;
-    if (d3 == 0 && _onSegment(p1, p2, p3)) return true;
-    if (d4 == 0 && _onSegment(p1, p2, p4)) return true;
-    return false;
-  }
+  bool _isValidPolygon(List<List<double>> polygon) => isValidPolygon(
+    polygon,
+    widget.result.imageWidth.toDouble(),
+    widget.result.imageHeight.toDouble(),
+  );
 
   Future<void> _showClassSelectionDialog(int index) async {
-    if (_isLoadingClasses) return;
+    if (_isLoadingClasses || _isSaving || _availableClasses.isEmpty) return;
 
     final result = await showDialog<int>(
       context: context,
@@ -207,6 +156,7 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
   }
 
   Future<void> _confirm() async {
+    if (_isSaving || _isLoadingClasses || _availableClasses.isEmpty) return;
     if (_fields.isEmpty) {
       ErrorModal.show(
         context,
@@ -218,11 +168,12 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
     }
     for (int i = 0; i < _fields.length; i++) {
       final f = _fields[i];
-      if (f.textController.text.trim().isEmpty) {
+      if (f.textController.text.trim().isEmpty ||
+          f.textController.text.length > 4096) {
         ErrorModal.show(
           context,
           title: 'Проверка данных',
-          message: 'Поле ${i + 1}: заполните текст.',
+          message: 'Поле ${i + 1}: введите от 1 до 4096 символов.',
           onBack: () => Navigator.pop(context),
         );
         return;
@@ -231,7 +182,8 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
         ErrorModal.show(
           context,
           title: 'Проверка данных',
-          message: 'Поле ${i + 1}: некорректная область. Область должна '
+          message:
+              'Поле ${i + 1}: некорректная область. Область должна '
               'содержать не менее 3 точек, не иметь самопересечений, '
               'ненулевой площади и не выходить за границы изображения.',
           onBack: () => Navigator.pop(context),
@@ -242,23 +194,20 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
 
     setState(() => _isSaving = true);
     final verified = _fields
-        .map((f) => {
-              'field_class_id': f.fieldClassId,
-              'confirmed_text': f.textController.text.trim(),
-              'polygon': f.polygon,
-            })
+        .map(
+          (f) => {
+            'field_class_id': f.fieldClassId,
+            'confirmed_text': f.textController.text,
+            'polygon': f.polygon,
+          },
+        )
         .toList();
 
     try {
       await _api.confirmResult(widget.result.recognitionId, verified);
       if (!mounted) return;
       setState(() => _isSaving = false);
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-            builder: (_) => const CameraScreen(showSuccessMessage: true)),
-        (_) => false,
-      );
+      Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -271,12 +220,14 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
   }
 
   void _handleConfirmError(ApiException e) {
+    if (e.isSessionError) return;
     switch (e.code) {
       case ApiException.resultAlreadyConfirmed:
         ErrorModal.show(
           context,
           title: 'Результат уже подтверждён',
-          message: 'Под этим распознаванием уже сохранены другие данные. '
+          message:
+              'Под этим распознаванием уже сохранены другие данные. '
               'Выполните повторное распознавание.',
           onBack: () => Navigator.pop(context),
         );
@@ -285,15 +236,12 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
         ErrorModal.show(
           context,
           title: 'Операция устарела',
-          message: 'Временный контекст распознавания истёк. '
+          message:
+              'Временный контекст распознавания истёк. '
               'Требуется повторная съёмка.',
           onBack: () {
             Navigator.pop(context);
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const CameraScreen()),
-              (_) => false,
-            );
+            Navigator.pop(context, false);
           },
         );
         break;
@@ -302,15 +250,6 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
           context,
           title: 'Ошибка проверки данных',
           message: e.message,
-          onBack: () => Navigator.pop(context),
-        );
-        break;
-      case ApiException.networkNotAllowed:
-        ErrorModal.show(
-          context,
-          title: 'Сеть не разрешена',
-          message: 'Подключение из неразрешённой сети. '
-              'Используйте сеть предприятия.',
           onBack: () => Navigator.pop(context),
         );
         break;
@@ -330,8 +269,9 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
     ErrorModal.show(
       context,
       title: 'Ошибка сохранения',
-      message: 'Не удалось сохранить данные. Проверьте связь с сервером.\n'
-          'Все введенные данные сохранены.',
+      message:
+          'Не удалось сохранить данные. Проверьте связь с сервером.\n'
+          'Введённые данные остались в форме.',
       onRetry: () {
         Navigator.pop(context);
         _confirm();
@@ -341,6 +281,12 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
   }
 
   Future<void> _addField() async {
+    if (_isSaving ||
+        _isLoadingClasses ||
+        _unknownClassId == null ||
+        _availableClasses.isEmpty ||
+        _fields.length >= 200)
+      return;
     final newPolygon = await showDialog<List<List<double>>>(
       context: context,
       barrierDismissible: false,
@@ -352,241 +298,151 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
         imageHeight: widget.result.imageHeight.toDouble(),
       ),
     );
-    if (newPolygon == null || newPolygon.length < 3) return;
+    if (!mounted || newPolygon == null || newPolygon.length < 3) return;
 
-    setState(() => _fields.add(_EditableField(
-          fieldClassId: _unknownClassId,
+    setState(
+      () => _fields.add(
+        _EditableField(
+          fieldClassId: _unknownClassId!,
           text: '',
           polygon: newPolygon,
-        )));
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, size: 18),
-          onPressed: () => Navigator.pop(context),
+    final classesReady = !_isLoadingClasses && _availableClasses.isNotEmpty;
+    return PopScope(
+      canPop: !_isSaving,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios, size: 18),
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
+          ),
+          title: const Text('Проверка полей'),
+          actions: [
+            TextButton(
+              onPressed: _isSaving ? null : _showLogout,
+              child: const Text('Выход'),
+            ),
+          ],
         ),
-        title: const Text('Проверка полей'),
-        actions: [
-          if (_isLoadingClasses)
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'Сверьте текст и классы полей с маркировкой на детали.',
+              style: AppTextStyles.caption,
             ),
-          TextButton(
-            onPressed: _showLogout,
-            child: Text(
-              'Выход',
-              style: AppTextStyles.body.copyWith(
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            constraints: const BoxConstraints(maxHeight: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: _fields.isEmpty
-                ? Center(
-                    child: Text('Нет распознанных полей',
-                        style: AppTextStyles.caption),
-                  )
-                : ListView.builder(
-                    itemCount: _fields.length,
-                    itemBuilder: (context, index) {
-                      final field = _fields[index];
-                      final scaleX =
-                          _realImageWidth / widget.result.imageWidth;
-                      final scaleY =
-                          _realImageHeight / widget.result.imageHeight;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 6.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              (index + 1).toString().padLeft(2, '0'),
-                              style: AppTextStyles.label
-                                  .copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _CroppedImageWidget(
-                                imagePath: widget.imagePath,
-                                polygon: field.polygon,
-                                scaleX: scaleX,
-                                scaleY: scaleY,
-                                height: 45,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          const Divider(),
-          Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Сверьте текст и классы полей с маркировкой на детали.',
-                style: AppTextStyles.caption,
-              ),
-            ),
-          ),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
+            const SizedBox(height: 8),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
               title: Text(
                 'Исходный результат — только чтение',
                 style: AppTextStyles.caption,
               ),
               children: widget.result.detectedFields
-                  .map((f) => ListTile(
-                        dense: true,
-                        title: Text(
-                          f.suggestedText ?? 'Не распознано',
-                          style: AppTextStyles.body,
-                        ),
-                      ))
+                  .map(
+                    (field) => ListTile(
+                      dense: true,
+                      title: Text(field.suggestedText ?? 'Не распознано'),
+                    ),
+                  )
                   .toList(),
             ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _fields.length,
-              itemBuilder: (context, index) {
-                final field = _fields[index];
-                final className = _availableClasses
-                    .firstWhere(
-                      (c) => c.id == field.fieldClassId,
-                      orElse: () =>
-                          FieldClass(id: _unknownClassId, name: 'Неизвестный'),
-                    )
-                    .name;
-
-                return FieldCard(
-                  index: index,
-                  className: className,
-                  textController: field.textController,
-                  isSaving: _isSaving,
-                  onClassTap: () => _showClassSelectionDialog(index),
-                  onAreaTap: () async {
-                    final newPolygon = await showDialog<List<List<double>>>(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (_) => MarkingModalScreen(
-                        fieldIndex: index,
-                        imagePath: widget.imagePath,
-                        initialPolygon: field.polygon,
-                        imageWidth: widget.result.imageWidth.toDouble(),
-                        imageHeight: widget.result.imageHeight.toDouble(),
-                      ),
-                    );
-                    if (newPolygon != null) {
-                      setState(() => field.polygon = newPolygon);
-                    }
-                  },
-                  onDeleteTap: () {
-                    setState(() {
-                      field.textController.dispose();
-                      _fields.removeAt(index);
-                    });
-                  },
-                );
-              },
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 16.0, bottom: 8.0),
-              child: TextButton.icon(
-                onPressed: _isSaving ? null : _addField,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Добавить поле'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.textSecondary,
-                  textStyle: AppTextStyles.caption,
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 0),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+            if (_isLoadingClasses) const LinearProgressIndicator(),
+            if (!_isLoadingClasses && !classesReady)
+              TextButton.icon(
+                onPressed: _loadClasses,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Загрузить классы полей'),
               ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _isSaving ? null : _confirm,
-                        child: _isSaving
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.textOnPrimary,
-                                ),
-                              )
-                            : const Text('Подтвердить'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Переснять'),
-                      ),
-                    ),
-                  ),
-                ],
+            if (_fields.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Добавьте хотя бы одно поле'),
               ),
+            for (var index = 0; index < _fields.length; index++) ...[
+              _CroppedImageWidget(
+                image: _sourceImage,
+                polygon: _fields[index].polygon,
+                scaleX: _realImageWidth / widget.result.imageWidth,
+                scaleY: _realImageHeight / widget.result.imageHeight,
+                height: 45,
+              ),
+              _buildField(index, classesReady),
               const SizedBox(height: 12),
-              Text(
-                'Сохранение выполняется только после подтверждения',
-                style: AppTextStyles.caption.copyWith(fontSize: 11),
-              ),
             ],
+            TextButton.icon(
+              onPressed: !_isSaving && classesReady && _fields.length < 200
+                  ? _addField
+                  : null,
+              icon: const Icon(Icons.add),
+              label: const Text('Добавить поле'),
+            ),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: ElevatedButton(
+              onPressed: !_isSaving && classesReady ? _confirm : null,
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Подтвердить и сохранить'),
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildField(int index, bool classesReady) {
+    final field = _fields[index];
+    final className = _availableClasses
+        .firstWhere(
+          (value) => value.id == field.fieldClassId,
+          orElse: () => FieldClass(
+            id: field.fieldClassId,
+            name: 'Класс ${field.fieldClassId}',
+          ),
+        )
+        .name;
+    return FieldCard(
+      index: index,
+      className: className,
+      textController: field.textController,
+      isSaving: _isSaving || !classesReady,
+      onClassTap: () => _showClassSelectionDialog(index),
+      onAreaTap: () async {
+        final polygon = await showDialog<List<List<double>>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => MarkingModalScreen(
+            fieldIndex: index,
+            imagePath: widget.imagePath,
+            initialPolygon: field.polygon,
+            imageWidth: widget.result.imageWidth.toDouble(),
+            imageHeight: widget.result.imageHeight.toDouble(),
+          ),
+        );
+        if (mounted && polygon != null) setState(() => field.polygon = polygon);
+      },
+      onDeleteTap: () => setState(() {
+        field.textController.dispose();
+        _fields.removeAt(index);
+      }),
+    );
+  }
 }
 
-// ============================================================================
-// ДИАЛОГ ВЫБОРА КЛАССА С ПОИСКОМ
-// ============================================================================
 class _ClassSelectionDialog extends StatefulWidget {
   final int fieldIndex;
   final List<FieldClass> classes;
@@ -640,8 +496,7 @@ class _ClassSelectionDialogState extends State<_ClassSelectionDialog> {
               ),
             ],
           ),
-          Text('Поле ${widget.fieldIndex + 1}',
-              style: AppTextStyles.caption),
+          Text('Поле ${widget.fieldIndex + 1}', style: AppTextStyles.caption),
         ],
       ),
       content: SizedBox(
@@ -680,12 +535,16 @@ class _ClassSelectionDialogState extends State<_ClassSelectionDialog> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: filtered
-                              .map((c) => RadioListTile<int>(
-                                    title: Text(c.name,
-                                        style: AppTextStyles.body),
-                                    value: c.id,
-                                    activeColor: AppColors.primary,
-                                  ))
+                              .map(
+                                (c) => RadioListTile<int>(
+                                  title: Text(
+                                    c.name,
+                                    style: AppTextStyles.body,
+                                  ),
+                                  value: c.id,
+                                  activeColor: AppColors.primary,
+                                ),
+                              )
                               .toList(),
                         ),
                       ),
@@ -710,15 +569,15 @@ class _ClassSelectionDialogState extends State<_ClassSelectionDialog> {
 // ============================================================================
 // ВИДЖЕТ ДЛЯ ТОЧНОГО КРОПА
 // ============================================================================
-class _CroppedImageWidget extends StatefulWidget {
-  final String imagePath;
+class _CroppedImageWidget extends StatelessWidget {
+  final ui.Image? image;
   final List<List<double>> polygon;
   final double scaleX;
   final double scaleY;
   final double height;
 
   const _CroppedImageWidget({
-    required this.imagePath,
+    required this.image,
     required this.polygon,
     required this.scaleX,
     required this.scaleY,
@@ -726,31 +585,10 @@ class _CroppedImageWidget extends StatefulWidget {
   });
 
   @override
-  State<_CroppedImageWidget> createState() => _CroppedImageWidgetState();
-}
-
-class _CroppedImageWidgetState extends State<_CroppedImageWidget> {
-  ui.Image? _image;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final bytes = await File(widget.imagePath).readAsBytes();
-      final image = await decodeImageFromList(bytes);
-      if (mounted) setState(() => _image = image);
-    } catch (_) {}
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (_image == null || widget.polygon.isEmpty) {
+    if (image == null || polygon.isEmpty) {
       return Container(
-        height: widget.height,
+        height: height,
         decoration: BoxDecoration(
           border: Border.all(color: AppColors.borderCard),
           color: AppColors.background,
@@ -759,17 +597,17 @@ class _CroppedImageWidgetState extends State<_CroppedImageWidget> {
       );
     }
 
-    final minX = widget.polygon.map((p) => p[0]).reduce(min) * widget.scaleX;
-    final maxX = widget.polygon.map((p) => p[0]).reduce(max) * widget.scaleX;
-    final minY = widget.polygon.map((p) => p[1]).reduce(min) * widget.scaleY;
-    final maxY = widget.polygon.map((p) => p[1]).reduce(max) * widget.scaleY;
+    final minX = polygon.map((p) => p[0]).reduce(min) * scaleX;
+    final maxX = polygon.map((p) => p[0]).reduce(max) * scaleX;
+    final minY = polygon.map((p) => p[1]).reduce(min) * scaleY;
+    final maxY = polygon.map((p) => p[1]).reduce(max) * scaleY;
 
     final w = maxX - minX;
     final h = maxY - minY;
 
     if (w <= 0 || h <= 0) {
       return Container(
-        height: widget.height,
+        height: height,
         decoration: BoxDecoration(
           border: Border.all(color: AppColors.borderCard),
           borderRadius: BorderRadius.circular(5),
@@ -777,10 +615,10 @@ class _CroppedImageWidgetState extends State<_CroppedImageWidget> {
       );
     }
 
-    final boxWidth = widget.height * (w / h);
+    final boxWidth = height * (w / h);
 
     return Container(
-      height: widget.height,
+      height: height,
       width: boxWidth,
       decoration: BoxDecoration(
         border: Border.all(color: AppColors.borderField),
@@ -791,7 +629,7 @@ class _CroppedImageWidgetState extends State<_CroppedImageWidget> {
         borderRadius: BorderRadius.circular(5),
         child: CustomPaint(
           painter: _CropPainter(
-            image: _image!,
+            image: image!,
             srcRect: Rect.fromLTRB(minX, minY, maxX, maxY),
           ),
         ),

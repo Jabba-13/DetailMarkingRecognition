@@ -1,17 +1,23 @@
-// Пара access- и refresh-токенов.
 class AuthTokens {
   final String accessToken;
   final String refreshToken;
 
-  AuthTokens({
-    required this.accessToken, 
-    required this.refreshToken
-  });
+  const AuthTokens({required this.accessToken, required this.refreshToken});
 
   factory AuthTokens.fromJson(Map<String, dynamic> json) {
-    return AuthTokens(
-      accessToken: json['access_token'] ?? '',
-      refreshToken: json['refresh_token'] ?? '',
-    );
+    final access = json['access_token'];
+    final refresh = json['refresh_token'];
+    if (access is! String ||
+        access.isEmpty ||
+        refresh is! String ||
+        refresh.isEmpty) {
+      throw const FormatException('Сервер вернул неполную пару токенов');
+    }
+    return AuthTokens(accessToken: access, refreshToken: refresh);
   }
+
+  Map<String, String> toJson() => {
+    'access_token': accessToken,
+    'refresh_token': refreshToken,
+  };
 }

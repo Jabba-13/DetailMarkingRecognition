@@ -19,8 +19,8 @@ android {
         // Например: ru.<предприятие>.dmr или com.<организация>.dmr
         applicationId = "com.example.detail_marking_recognition"
 
-        // НФТ «Совместимость»: минимальная версия Android 6.0 (API 23).
-        minSdk = flutter.minSdkVersion
+        // Согласованная минимальная версия: Android 7.0.
+        minSdk = 24
 
         targetSdk = flutter.targetSdkVersion
 

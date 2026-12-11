@@ -1,39 +1,35 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../core/storage/token_storage.dart';
+
+import '../../../core/network/api_exception.dart';
 import '../data/auth_api.dart';
 import 'login_screen.dart';
 
-/// Общий выход из системы: используется в CameraScreen,
-/// PhotoPreviewScreen и RecognitionFormScreen.
 class LogoutService {
   static Future<void> perform(BuildContext context) async {
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(
-        child: CircularProgressIndicator(color: Colors.white),
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
       ),
     );
-
-    final storage = TokenStorage();
-    final api = AuthApi();
-
+    String? message;
     try {
-      final rt = await storage.getRefreshToken();
-      if (rt != null && !rt.startsWith(TokenStorage.mockPrefix)) {
-        await api.logout(rt);
-      }
-    } catch (_) {
-      // logout идемпотентен — сетевые ошибки игнорируем
+      await AuthApi().logout();
+    } on ApiException {
+      message =
+          'Вы вышли на этом устройстве. Сервер не подтвердил отзыв сессии.';
     } finally {
-      await storage.clearAll();
       if (context.mounted) {
-        Navigator.pop(context);
-        Navigator.pushAndRemoveUntil(
-          context,
+        Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LoginScreen()),
           (_) => false,
         );
+        if (message != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(message)));
+        }
       }
     }
   }

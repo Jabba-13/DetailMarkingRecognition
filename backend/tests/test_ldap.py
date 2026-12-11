@@ -5,8 +5,8 @@ import pytest
 from ldap3.core.exceptions import LDAPSocketOpenError
 
 from app.core.exceptions import ApiError
-from app.services import auth as module
-from app.services.auth import authenticate_ldap, ldap_server
+from app.integrations import ldap as module
+from app.integrations.ldap import authenticate_ldap, ldap_server
 
 
 @pytest.fixture

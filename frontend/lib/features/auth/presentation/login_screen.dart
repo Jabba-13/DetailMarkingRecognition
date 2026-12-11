@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
 import '../../../core/network/api_exception.dart';
-import '../../../core/storage/token_storage.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/error_modal.dart';
@@ -19,147 +18,86 @@ class _LoginScreenState extends State<LoginScreen> {
   final _loginController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authApi = AuthApi();
-  final _tokenStorage = TokenStorage();
-
   bool _obscurePassword = true;
   bool _isLoading = false;
-  String? _blockedMessage;
-
-  static const _maxAttempts = 3;
-  static const _blockDuration = Duration(minutes: 10);
+  bool _restoring = true;
+  String? _restoreError;
 
   @override
   void initState() {
     super.initState();
-    _checkBlock();
+    _restoreSession();
   }
 
-  Future<void> _checkBlock() async {
-    final until = await _tokenStorage.getBlockedUntil();
-    if (until == null) return;
-    if (DateTime.now().isBefore(until)) {
-      if (mounted) {
-        setState(() {
-          _blockedMessage = 'Слишком много неудачных попыток. '
-              'Повторите через ${_fmt(until.difference(DateTime.now()))}.';
-        });
+  Future<void> _restoreSession() async {
+    setState(() {
+      _restoring = true;
+      _restoreError = null;
+    });
+    try {
+      if (await _authApi.restoreSession() && mounted) _goToCamera();
+    } on ApiException catch (error) {
+      if (mounted && !error.isSessionError) {
+        setState(() => _restoreError = error.message);
       }
-    } else {
-      await _tokenStorage.resetAttempts();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _restoreError = 'Не удалось восстановить сессию');
+      }
+    } finally {
+      if (mounted) setState(() => _restoring = false);
     }
-  }
-
-  String _fmt(Duration d) {
-    final m = d.inMinutes + (d.inSeconds % 60 > 0 ? 1 : 0);
-    return '$m мин';
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading || _restoring) return;
     FocusScope.of(context).unfocus();
-    if (_blockedMessage != null) return;
-
-    if (_loginController.text.isEmpty || _passwordController.text.isEmpty) {
+    if (_loginController.text.trim().isEmpty ||
+        _passwordController.text.isEmpty) {
       ErrorModal.show(
         context,
-        title: 'Ошибка ввода',
+        title: 'Проверка данных',
         message: 'Заполните логин и пароль.',
-        onBack: () => Navigator.pop(context),
       );
       return;
     }
-
     setState(() => _isLoading = true);
     try {
-      final tokens = await _authApi.login(
+      await _authApi.login(
         _loginController.text.trim(),
         _passwordController.text,
       );
-      await _tokenStorage.saveTokens(tokens.accessToken, tokens.refreshToken);
-      await _tokenStorage.resetAttempts();
+      _passwordController.clear();
       if (mounted) _goToCamera();
-    } on ApiException catch (e) {
-      await _handleApiError(e);
-    } catch (e) {
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      final seconds = error.retryAfterSeconds;
+      ErrorModal.show(
+        context,
+        title: error.code == ApiException.loginRateLimited
+            ? 'Слишком много попыток'
+            : 'Не удалось войти',
+        message: seconds == null
+            ? error.message
+            : '${error.message}\nПовторите через $seconds сек.',
+      );
+    } catch (_) {
       if (mounted) {
-        ErrorModal.show(context,
-            title: 'Ошибка',
-            message: 'Не удалось выполнить вход: $e',
-            onBack: () => Navigator.pop(context));
+        ErrorModal.show(
+          context,
+          title: 'Не удалось войти',
+          message: 'Сервер вернул некорректный ответ.',
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _handleApiError(ApiException e) async {
-    switch (e.code) {
-      case ApiException.invalidCredentials:
-        final attempts = (await _tokenStorage.getFailedAttempts()) + 1;
-        if (attempts >= _maxAttempts) {
-          await _tokenStorage.setBlockedUntil(DateTime.now().add(_blockDuration));
-          await _tokenStorage.setFailedAttempts(0);
-          if (mounted) {
-            setState(() {
-              _blockedMessage = 'Превышено число попыток. '
-                  'Повторите через ${_fmt(_blockDuration)}.';
-            });
-          }
-        } else {
-          await _tokenStorage.setFailedAttempts(attempts);
-          if (mounted) {
-            ErrorModal.show(context,
-                title: 'Неверные данные',
-                message: 'Неверный логин или пароль. '
-                    'Осталось попыток: ${_maxAttempts - attempts}.',
-                onBack: () => Navigator.pop(context));
-          }
-        }
-        break;
-      case ApiException.adUnavailable:
-        if (mounted) {
-          ErrorModal.show(context,
-              title: 'AD недоступен',
-              message: 'Служба каталогов временно недоступна. Повторите позже.',
-              onBack: () => Navigator.pop(context));
-        }
-        break;
-      case ApiException.networkNotAllowed:
-        if (mounted) {
-          ErrorModal.show(context,
-              title: 'Сеть не разрешена',
-              message: 'Подключение из неразрешённой сети. '
-                  'Используйте сеть предприятия.',
-              onBack: () => Navigator.pop(context));
-        }
-        break;
-      default:
-        if (mounted) {
-          ErrorModal.show(context,
-              title: 'Ошибка входа',
-              message: e.message,
-              onBack: () => Navigator.pop(context));
-        }
-    }
-  }
-
-  void _goToCamera() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const CameraScreen()),
-    );
-  }
-
-  Future<void> _mockLogin() async {
-    setState(() => _isLoading = true);
-    await _tokenStorage.saveTokens(
-      '${TokenStorage.mockPrefix}access',
-      '${TokenStorage.mockPrefix}refresh',
-    );
-    if (mounted) {
-      setState(() => _isLoading = false);
-      _goToCamera();
-    }
-  }
+  void _goToCamera() => Navigator.pushReplacement(
+    context,
+    MaterialPageRoute(builder: (_) => const CameraScreen()),
+  );
 
   @override
   void dispose() {
@@ -169,132 +107,89 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final blocked = _blockedMessage != null;
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 20),
-              Center(
-                child: SvgPicture.asset(
-                  'assets/images/brand-logo.svg',
-                  height: 80,
-                ),
-              ),
-              const SizedBox(height: 40),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  border: Border.all(color: AppColors.borderCard),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Вход', style: AppTextStyles.h2),
-                    const SizedBox(height: 20),
-                    if (_blockedMessage != null)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: AppColors.errorBg,
-                          border: Border.all(
-                            color: AppColors.error.withValues(alpha: 0.3),
-                          ),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          _blockedMessage!,
-                          style: AppTextStyles.body
-                              .copyWith(color: AppColors.error),
-                        ),
-                      ),
-                    Text('Логин AD', style: AppTextStyles.caption),
-                    TextField(
-                      controller: _loginController,
-                      enabled: !blocked && !_isLoading,
-                      decoration: const InputDecoration(
-                        hintText: 'Введите логин',
-                      ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Авторизация'),
+      automaticallyImplyLeading: false,
+    ),
+    body: _restoring
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 20),
+                  SvgPicture.asset('assets/images/brand-logo.svg', height: 80),
+                  const SizedBox(height: 32),
+                  Text('Вход', style: AppTextStyles.h2),
+                  const SizedBox(height: 16),
+                  if (_restoreError != null) ...[
+                    Text(
+                      _restoreError!,
+                      style: const TextStyle(color: AppColors.error),
                     ),
-                    const SizedBox(height: 16),
-                    Text('Пароль', style: AppTextStyles.caption),
-                    TextField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      enabled: !blocked && !_isLoading,
-                      decoration: const InputDecoration(
-                        hintText: 'Введите пароль',
-                      ),
+                    TextButton(
+                      onPressed: _restoreSession,
+                      child: const Text('Повторить подключение'),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        SizedBox(
-                          height: 24,
-                          width: 24,
-                          child: Checkbox(
-                            value: !_obscurePassword,
-                            onChanged: (v) =>
-                                setState(() => _obscurePassword = !(v ?? false)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text('Показать пароль',
-                            style: AppTextStyles.body.copyWith(fontSize: 14)),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed:
-                            (_isLoading || blocked) ? null : _handleLogin,
-                        child: _isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.textOnPrimary,
-                                ),
-                              )
-                            : Text('Войти',
-                                style: AppTextStyles.button.copyWith(fontSize: 16)),
-                      ),
-                    ),
-                    if (kDebugMode) ...[
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          onPressed:
-                              (_isLoading || blocked) ? null : _mockLogin,
-                          child: Text(
-                            'Войти в тестовом режиме (mock)',
-                            style: AppTextStyles.button.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                  TextField(
+                    controller: _loginController,
+                    enabled: !_isLoading,
+                    autofillHints: const [AutofillHints.username],
+                    autocorrect: false,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Логин AD'),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _passwordController,
+                    enabled: !_isLoading,
+                    obscureText: _obscurePassword,
+                    autofillHints: const [AutofillHints.password],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _handleLogin(),
+                    decoration: InputDecoration(
+                      labelText: 'Пароль',
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Показать пароль'
+                            : 'Скрыть пароль',
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: _isLoading ? null : _handleLogin,
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Войти'),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Учётная запись предприятия',
+                    style: AppTextStyles.caption,
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Text('Учётная запись предприятия',
-                  style: AppTextStyles.caption),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
+  );
 }

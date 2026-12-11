@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../auth/presentation/logout_service.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
@@ -8,7 +10,6 @@ import '../../../core/widgets/error_modal.dart';
 import '../../recognition/data/recognition_api.dart';
 import '../../recognition/presentation/recognition_form_screen.dart';
 import '../../recognition/presentation/widgets/exit_confirmation_dialog.dart';
-import 'camera_screen.dart';
 
 class PhotoPreviewScreen extends StatefulWidget {
   final String imagePath;
@@ -23,12 +24,13 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
   bool _isRecognizing = false;
 
   Future<void> _recognize() async {
+    if (_isRecognizing) return;
     setState(() => _isRecognizing = true);
     try {
       final result = await _api.recognize(File(widget.imagePath));
       if (!mounted) return;
       setState(() => _isRecognizing = false);
-      Navigator.pushReplacement(
+      final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => RecognitionFormScreen(
@@ -37,6 +39,7 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
           ),
         ),
       );
+      if (mounted && saved == true) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _isRecognizing = false);
@@ -52,19 +55,18 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
   }
 
   void _handleRecognitionError(ApiException e) {
+    if (e.isSessionError) return;
     switch (e.code) {
       case ApiException.noFieldsDetected:
         ErrorModal.show(
           context,
           title: 'Маркировка не найдена',
-          message: 'На фотографии не обнаружено ни одной маркировки. '
+          message:
+              'На фотографии не обнаружено ни одной маркировки. '
               'Наведите камеру на одну маркировку и сделайте новую фотографию.',
-          onRetry: () {
+          onBack: () {
             Navigator.pop(context);
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const CameraScreen()),
-            );
+            Navigator.pop(context);
           },
           backButtonText: 'К съёмке',
         );
@@ -91,15 +93,6 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
         _showRetryableError(
           title: 'Превышено время ожидания',
           message: 'Сервер не успел обработать фотографию. Повторите попытку.',
-        );
-        break;
-      case ApiException.networkNotAllowed:
-        ErrorModal.show(
-          context,
-          title: 'Сеть не разрешена',
-          message: 'Подключение из неразрешённой сети. '
-              'Используйте сеть предприятия.',
-          onBack: () => Navigator.pop(context),
         );
         break;
       case ApiException.networkError:
@@ -129,96 +122,97 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Предпросмотр'),
-        actions: [
-          TextButton(
-            onPressed: () => ExitConfirmationDialog.show(
-              context,
-              onConfirm: () => LogoutService.perform(context),
-            ),
-            child: Text(
-              'Выход',
-              style: AppTextStyles.body.copyWith(
-                decoration: TextDecoration.underline,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.borderCard),
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.file(
-                    File(widget.imagePath),
-                    fit: BoxFit.contain,
-                  ),
+    return PopScope(
+      canPop: !_isRecognizing,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Предпросмотр'),
+          actions: [
+            TextButton(
+              onPressed: _isRecognizing
+                  ? null
+                  : () => ExitConfirmationDialog.show(
+                      context,
+                      onConfirm: () => LogoutService.perform(context),
+                    ),
+              child: Text(
+                'Выход',
+                style: AppTextStyles.body.copyWith(
+                  decoration: TextDecoration.underline,
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Проверьте читаемость и полноту кадра. '
-              'В кадре должна быть одна маркировка.',
-              style: AppTextStyles.caption,
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: OutlinedButton(
-                        onPressed: _isRecognizing
-                            ? null
-                            : () => Navigator.pushReplacement(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => const CameraScreen()),
-                                ),
-                        child: const Text('Переснять'),
-                      ),
+          ],
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.borderCard),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(7),
+                    child: Image.file(
+                      File(widget.imagePath),
+                      fit: BoxFit.contain,
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _isRecognizing ? null : _recognize,
-                        child: _isRecognizing
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.textOnPrimary,
-                                ),
-                              )
-                            : const Text('Распознать'),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Проверьте читаемость и полноту кадра. '
+                'В кадре должна быть одна маркировка.',
+                style: AppTextStyles.caption,
+              ),
+            ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
+                          onPressed: _isRecognizing
+                              ? null
+                              : () => Navigator.pop(context),
+                          child: const Text('Переснять'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: _isRecognizing ? null : _recognize,
+                          child: _isRecognizing
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.textOnPrimary,
+                                  ),
+                                )
+                              : const Text('Распознать'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

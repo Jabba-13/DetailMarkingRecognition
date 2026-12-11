@@ -2,7 +2,10 @@
 import 'package:material_ui/material_ui.dart';
 
 class ExitConfirmationDialog {
-  static Future<void> show(BuildContext context, {required VoidCallback onConfirm}) {
+  static Future<void> show(
+    BuildContext context, {
+    required VoidCallback onConfirm,
+  }) {
     return showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -11,18 +14,20 @@ class ExitConfirmationDialog {
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
-            style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.black12)),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Colors.black12),
+            ),
             child: const Text('Отмена', style: TextStyle(color: Colors.black)),
           ),
           ElevatedButton(
             onPressed: () {
-              Navigator.pop(ctx); 
-              onConfirm();       
+              Navigator.pop(ctx);
+              onConfirm();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.grey.shade300, 
-              foregroundColor: Colors.black, 
-              elevation: 0
+              backgroundColor: Colors.grey.shade300,
+              foregroundColor: Colors.black,
+              elevation: 0,
             ),
             child: const Text('Выйти'),
           ),

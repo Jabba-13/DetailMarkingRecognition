@@ -1,0 +1,57 @@
+# Ограничения версий. Этот файл сам по себе не устанавливает пакеты.
+# API: версии из существующего lock-файла, включая зависимости extras.
+alembic==1.20.1
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+boto3==1.44.15
+botocore==1.44.15
+click==8.5.1
+fastapi==0.165.0
+h11==0.16.0
+httptools==0.9.0
+idna==3.20
+jmespath==1.1.0
+ldap3==2.9.1
+mako==1.4.3
+markupsafe==3.0.4
+opentelemetry-api==1.45.2
+psycopg==3.3.9
+psycopg-binary==3.3.9
+pyasn1==0.6.5
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.16.3
+pyjwt==2.15.1
+python-dateutil==2.9.0.post0
+python-dotenv==1.2.4
+python-multipart==0.0.34
+# PaddleX 3.3.13 требует именно эту версию PyYAML.
+pyyaml==6.0.2
+s3transfer==0.19.3
+six==1.17.0
+sqlalchemy==2.1.9
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+urllib3==2.8.0
+uvicorn==0.55.0
+uvloop==0.23.0
+watchfiles==1.3.0
+websockets==17.4
+
+# ML: версии из manifest.json, requirements-yolo.txt и pyproject.toml.
+# Остальные транзитивные ML-зависимости пока разрешает pip; это не полный lock.
+matplotlib==3.10.7
+numpy==2.2.6
+opencv-contrib-python==4.10.0.84
+opencv-python==4.10.0.84
+paddleocr==3.3.2
+paddlepaddle==3.2.1
+paddlex==3.3.13
+pillow==12.0.0
+scipy==1.15.3
+torch==2.6.0
+torchvision==0.21.0
+ultralytics==8.3.221

@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'dart:math';
+
+import 'package:flutter/gestures.dart';
+
 import 'package:material_ui/material_ui.dart';
 
-enum DragType { none, topLeft, topRight, bottomLeft, bottomRight, body }
+import '../domain/recognition_result.dart';
 
 class MarkingModalScreen extends StatefulWidget {
   final int fieldIndex;
@@ -25,387 +28,299 @@ class MarkingModalScreen extends StatefulWidget {
 }
 
 class _MarkingModalScreenState extends State<MarkingModalScreen> {
-  Rect? _box;
-  DragType _dragType = DragType.none;
-
-  double _realImageWidth = 1000;
-  double _realImageHeight = 1000;
-  bool _isLoading = true;
-  String? _loadError;
+  late List<Offset> _points;
+  int? _selected;
+  int? _dragged;
+  bool _moving = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _loadImageDimensions();
-  }
-
-  Future<void> _loadImageDimensions() async {
-    try {
-      final bytes = await File(widget.imagePath).readAsBytes();
-      final image = await decodeImageFromList(bytes);
-      _realImageWidth = image.width.toDouble();
-      _realImageHeight = image.height.toDouble();
-      _box = _boxFromInitialPolygon();
-    } catch (e) {
-      _loadError = 'Не удалось открыть изображение: $e';
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Rect _boxFromInitialPolygon() {
-    final points = widget.initialPolygon;
-    if (points.isEmpty) {
-      return Rect.fromLTRB(
-        _realImageWidth * 0.1,
-        _realImageHeight * 0.1,
-        _realImageWidth * 0.5,
-        _realImageHeight * 0.5,
-      );
-    }
-    final scaleX = _realImageWidth / widget.imageWidth;
-    final scaleY = _realImageHeight / widget.imageHeight;
-
-    return Rect.fromLTRB(
-      points.map((p) => p[0]).reduce(min).clamp(0.0, widget.imageWidth) * scaleX,
-      points.map((p) => p[1]).reduce(min).clamp(0.0, widget.imageHeight) * scaleY,
-      points.map((p) => p[0]).reduce(max).clamp(0.0, widget.imageWidth) * scaleX,
-      points.map((p) => p[1]).reduce(max).clamp(0.0, widget.imageHeight) * scaleY,
-    );
+    _reset();
   }
 
   void _reset() {
-    setState(() {
-      _box = _boxFromInitialPolygon();
-      _dragType = DragType.none;
-    });
+    _points = widget.initialPolygon.isEmpty
+        ? [
+            Offset(widget.imageWidth * .1, widget.imageHeight * .1),
+            Offset(widget.imageWidth * .5, widget.imageHeight * .1),
+            Offset(widget.imageWidth * .5, widget.imageHeight * .3),
+            Offset(widget.imageWidth * .1, widget.imageHeight * .3),
+          ]
+        : widget.initialPolygon.map((p) => Offset(p[0], p[1])).toList();
+    _selected = null;
+    _error = null;
+  }
+
+  bool _contains(Offset point) {
+    final path = Path()..addPolygon(_points, true);
+    return path.contains(point);
   }
 
   void _apply() {
-    if (_box == null) {
-      Navigator.pop(context);
+    final polygon = _points.map((p) => [p.dx, p.dy]).toList();
+    if (!isValidPolygon(polygon, widget.imageWidth, widget.imageHeight)) {
+      setState(
+        () => _error =
+            'Область должна иметь ненулевую площадь и не пересекать сама себя.',
+      );
       return;
     }
-
-    final scaleX = widget.imageWidth / _realImageWidth;
-    final scaleY = widget.imageHeight / _realImageHeight;
-
-    final result = [
-      [_box!.left * scaleX, _box!.top * scaleY],
-      [_box!.right * scaleX, _box!.top * scaleY],
-      [_box!.right * scaleX, _box!.bottom * scaleY],
-      [_box!.left * scaleX, _box!.bottom * scaleY],
-    ];
-    Navigator.pop(context, result);
+    Navigator.pop(context, polygon);
   }
 
-  String get _title => widget.fieldIndex < 0
-      ? 'Область нового поля'
-      : 'Область поля ${widget.fieldIndex + 1}';
+  void _addVertex() {
+    if (_points.length >= 256) return;
+    final index = _selected ?? 0;
+    setState(() {
+      final next = _points[(index + 1) % _points.length];
+      _points.insert(index + 1, (_points[index] + next) / 2);
+      _selected = index + 1;
+      _error = null;
+    });
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: _buildContent(),
-      ),
-    );
-  }
-
-  Widget _buildContent() {
-    if (_isLoading) {
-      return const SizedBox(
-        height: 300,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (_loadError != null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.broken_image_outlined, size: 48, color: Colors.black38),
-            const SizedBox(height: 16),
-            Text(_loadError!, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(context),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Colors.black26),
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(16),
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .85,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.fieldIndex < 0
+                        ? 'Область нового поля'
+                        : 'Область поля ${widget.fieldIndex + 1}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
-                child: const Text('Закрыть', style: TextStyle(color: Colors.black)),
-              ),
+                TextButton(
+                  onPressed: () => setState(_reset),
+                  child: const Text('Сбросить'),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  _title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: _reset,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 0),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(
-                  'Сбросить',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.black87,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
           ),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          child: Align(
-            alignment: Alignment.centerLeft,
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Перетаскивайте рамку, чтобы выделить текст.',
-              style: TextStyle(fontSize: 13),
+              'Перемещайте вершины или всю область. '
+              'Нажмите на вершину, чтобы выбрать её.',
             ),
           ),
-        ),
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.shade400),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final scale = min(
-                  constraints.maxWidth / _realImageWidth,
-                  constraints.maxHeight / _realImageHeight,
-                );
-                final dx = (constraints.maxWidth - _realImageWidth * scale) / 2;
-                final dy = (constraints.maxHeight - _realImageHeight * scale) / 2;
-
-                return ClipRect(
-                  child: GestureDetector(
-                    onPanStart: (d) {
-                      if (_box == null) return;
-                      final pos = Offset(
-                        (d.localPosition.dx - dx) / scale,
-                        (d.localPosition.dy - dy) / scale,
-                      );
-                      final r = 50.0 / scale;
-
-                      final dTL = (pos - _box!.topLeft).distance;
-                      final dTR = (pos - _box!.topRight).distance;
-                      final dBL = (pos - _box!.bottomLeft).distance;
-                      final dBR = (pos - _box!.bottomRight).distance;
-
-                      final minDist = [dTL, dTR, dBL, dBR]
-                          .reduce((a, b) => a < b ? a : b);
-
-                      if (minDist < r) {
-                        if (minDist == dTL) {
-                          _dragType = DragType.topLeft;
-                        } else if (minDist == dTR) {
-                          _dragType = DragType.topRight;
-                        } else if (minDist == dBL) {
-                          _dragType = DragType.bottomLeft;
-                        } else {
-                          _dragType = DragType.bottomRight;
-                        }
-                      } else if (_box!.contains(pos)) {
-                        _dragType = DragType.body;
-                      } else {
-                        _dragType = DragType.none;
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = min(
+                    constraints.maxWidth / widget.imageWidth,
+                    constraints.maxHeight / widget.imageHeight,
+                  );
+                  final origin = Offset(
+                    (constraints.maxWidth - widget.imageWidth * scale) / 2,
+                    (constraints.maxHeight - widget.imageHeight * scale) / 2,
+                  );
+                  Offset toImage(Offset position) =>
+                      (position - origin) / scale;
+                  int? nearest(Offset position) {
+                    var distance = 24 / scale;
+                    int? index;
+                    for (var i = 0; i < _points.length; i++) {
+                      final current = (_points[i] - position).distance;
+                      if (current < distance) {
+                        index = i;
+                        distance = current;
                       }
-                    },
-                    onPanUpdate: (d) {
-                      if (_dragType == DragType.none || _box == null) return;
-                      final delta = d.delta / scale;
-                      double l = _box!.left,
-                          t = _box!.top,
-                          r = _box!.right,
-                          b = _box!.bottom;
-                      if (_dragType == DragType.body) {
-                        l += delta.dx;
-                        r += delta.dx;
-                        t += delta.dy;
-                        b += delta.dy;
-                      } else {
-                        if (_dragType == DragType.topLeft) {
-                          l = (l + delta.dx).clamp(0.0, r - 20);
-                          t = (t + delta.dy).clamp(0.0, b - 20);
+                    }
+                    return index;
+                  }
+
+                  return ClipRect(
+                    child: GestureDetector(
+                      key: const ValueKey('polygon-editor'),
+                      dragStartBehavior: DragStartBehavior.down,
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (event) => setState(() {
+                        _selected = nearest(toImage(event.localPosition));
+                      }),
+                      onPanStart: (event) {
+                        final point = toImage(event.localPosition);
+                        _dragged = nearest(point);
+                        _moving = _dragged == null && _contains(point);
+                        if (_dragged != null) {
+                          setState(() => _selected = _dragged);
                         }
-                        if (_dragType == DragType.topRight) {
-                          r = (r + delta.dx).clamp(l + 20, _realImageWidth);
-                          t = (t + delta.dy).clamp(0.0, b - 20);
+                      },
+                      onPanUpdate: (event) {
+                        final delta = event.delta / scale;
+                        if (_dragged != null) {
+                          final point = _points[_dragged!] + delta;
+                          setState(() {
+                            _points[_dragged!] = Offset(
+                              point.dx.clamp(0, widget.imageWidth).toDouble(),
+                              point.dy.clamp(0, widget.imageHeight).toDouble(),
+                            );
+                            _error = null;
+                          });
+                        } else if (_moving) {
+                          final left = _points.map((p) => p.dx).reduce(min);
+                          final right = _points.map((p) => p.dx).reduce(max);
+                          final top = _points.map((p) => p.dy).reduce(min);
+                          final bottom = _points.map((p) => p.dy).reduce(max);
+                          final movement = Offset(
+                            delta.dx
+                                .clamp(-left, widget.imageWidth - right)
+                                .toDouble(),
+                            delta.dy
+                                .clamp(-top, widget.imageHeight - bottom)
+                                .toDouble(),
+                          );
+                          setState(() {
+                            _points = _points.map((p) => p + movement).toList();
+                            _error = null;
+                          });
                         }
-                        if (_dragType == DragType.bottomLeft) {
-                          l = (l + delta.dx).clamp(0.0, r - 20);
-                          b = (b + delta.dy).clamp(t + 20, _realImageHeight);
-                        }
-                        if (_dragType == DragType.bottomRight) {
-                          r = (r + delta.dx).clamp(l + 20, _realImageWidth);
-                          b = (b + delta.dy).clamp(t + 20, _realImageHeight);
-                        }
-                      }
-                      setState(() => _box = Rect.fromLTRB(l, t, r, b));
-                    },
-                    onPanEnd: (_) => _dragType = DragType.none,
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          left: dx,
-                          top: dy,
-                          width: _realImageWidth * scale,
-                          height: _realImageHeight * scale,
-                          child: Image.file(
-                            File(widget.imagePath),
-                            fit: BoxFit.fill,
+                      },
+                      onPanEnd: (_) {
+                        _dragged = null;
+                        _moving = false;
+                      },
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            left: origin.dx,
+                            top: origin.dy,
+                            width: widget.imageWidth * scale,
+                            height: widget.imageHeight * scale,
+                            child: Image.file(
+                              File(widget.imagePath),
+                              fit: BoxFit.fill,
+                            ),
                           ),
-                        ),
-                        if (_box != null)
                           Positioned.fill(
                             child: CustomPaint(
-                              painter: _BoundingBoxPainter(
-                                box: _box!,
+                              painter: _PolygonPainter(
+                                points: List.of(_points),
                                 scale: scale,
-                                dx: dx,
-                                dy: dy,
+                                origin: origin,
+                                selected: _selected,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 50,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Colors.black26),
-                    ),
-                    child: const Text(
-                      'Отмена',
-                      style: TextStyle(color: Colors.black),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: _apply,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.grey.shade200,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                        side: const BorderSide(color: Colors.black12),
+                        ],
                       ),
                     ),
-                    child: const Text(
-                      'Применить',
-                      style: TextStyle(color: Colors.black),
-                    ),
-                  ),
-                ),
+                  );
+                },
+              ),
+            ),
+          ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _points.length < 256 ? _addVertex : null,
+                child: const Text('Добавить вершину'),
+              ),
+              TextButton(
+                onPressed: _selected != null && _points.length > 3
+                    ? () => setState(() {
+                        _points.removeAt(_selected!);
+                        _selected = null;
+                        _error = null;
+                      })
+                    : null,
+                child: const Text('Удалить вершину'),
               ),
             ],
           ),
-        ),
-      ],
-    );
-  }
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Отмена'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: _apply,
+                    child: const Text('Применить'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
-class _BoundingBoxPainter extends CustomPainter {
-  final Rect box;
-  final double scale, dx, dy;
+class _PolygonPainter extends CustomPainter {
+  final List<Offset> points;
+  final double scale;
+  final Offset origin;
+  final int? selected;
 
-  _BoundingBoxPainter({
-    required this.box,
+  _PolygonPainter({
+    required this.points,
     required this.scale,
-    required this.dx,
-    required this.dy,
+    required this.origin,
+    required this.selected,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final b = Rect.fromLTRB(
-      box.left * scale + dx,
-      box.top * scale + dy,
-      box.right * scale + dx,
-      box.bottom * scale + dy,
-    );
-
-    canvas.drawRect(
-      b,
+    final vertices = points.map((p) => p * scale + origin).toList();
+    final path = Path()..addPolygon(vertices, true);
+    canvas.drawPath(path, Paint()..color = const Color(0x22003274));
+    canvas.drawPath(
+      path,
       Paint()
         ..color = Colors.blueAccent
-        ..strokeWidth = 3
+        ..strokeWidth = 2
         ..style = PaintingStyle.stroke,
     );
-
-    for (var p in [b.topLeft, b.topRight, b.bottomLeft, b.bottomRight]) {
-      canvas.drawCircle(p, 10, Paint()..color = Colors.white);
+    for (var i = 0; i < vertices.length; i++) {
       canvas.drawCircle(
-        p,
-        10,
+        vertices[i],
+        i == selected ? 9 : 7,
+        Paint()..color = i == selected ? Colors.orange : Colors.white,
+      );
+      canvas.drawCircle(
+        vertices[i],
+        i == selected ? 9 : 7,
         Paint()
           ..color = Colors.blueAccent
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3,
+          ..strokeWidth = 2,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BoundingBoxPainter old) =>
-      old.box != box || old.scale != scale || old.dx != dx || old.dy != dy;
+  bool shouldRepaint(covariant _PolygonPainter old) => true;
 }

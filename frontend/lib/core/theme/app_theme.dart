@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'app_colors.dart';
 import 'app_text_styles.dart';
 
@@ -76,7 +77,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 14,
+        ),
         hintStyle: AppTextStyles.caption,
         labelStyle: AppTextStyles.caption,
         border: OutlineInputBorder(
@@ -127,7 +131,9 @@ class AppTheme {
 
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.textPrimary,
-        contentTextStyle: AppTextStyles.body.copyWith(color: AppColors.textOnPrimary),
+        contentTextStyle: AppTextStyles.body.copyWith(
+          color: AppColors.textOnPrimary,
+        ),
         behavior: SnackBarBehavior.floating,
       ),
 

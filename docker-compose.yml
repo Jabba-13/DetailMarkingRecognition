@@ -53,14 +53,14 @@ services:
       - camera-data:${DATA_DIR}
       - type: bind
         source: ${MODEL_PATH_YOLO:?Set MODEL_PATH to the model file on the Docker host}
-        target: ${WEIGHTS_PATH}
+        target: ${WEIGHTS_PATH_YOLO}
         read_only: true
         bind:
           create_host_path: false
           selinux: z
       - type: bind
-        source: ${MODEL_PATH_PADDLE:Set MODEL_PP_OCR_PATH to the model file on the Docker host}
-        target: ${WEIGHTS_OCR_PATH}
+        source: ${MODEL_PATH_PADDLE:?Set MODEL_PATH_PADDLE to the OCR model directory on the Docker host}
+        target: ${WEIGHTS_PATH_PADDLE}
         read_only: true
         bind:
           create_host_path: false
@@ -72,43 +72,27 @@ services:
         bind:
           create_host_path: false
           selinux: z
+      - type: bind
+        source: ${SSL_CERT_FILE:?Set SSL_CERT_FILE to the S3 CA bundle on the Docker host}
+        target: ${SSL_CERT_FILE}
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
 
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        BACKEND_BASE_IMAGE: ${BACKEND_BASE_IMAGE:?Set BACKEND_BASE_IMAGE in .env}
+        PYPI_INDEX_URL: ${PYPI_INDEX_URL:?Set PYPI_INDEX_URL in .env}
 
     cpus: ${BACKEND_CPUS}
     cpuset: ${CPUSET}
     mem_limit: ${BACKEND_MEMORY}
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              device_ids: ["${GPU_DEVICE_ID}"]
-              capabilities: [gpu]
+    devices:
+      - "nvidia.com/gpu=all"
 
-  frontend:
-    image: ${DOCKER_IMAGE_FRONTEND}:${TAG}
-    restart: unless-stopped
-    stop_grace_period: 5s
-    networks:
-      - dmr
-
-    ports:
-      - "${FRONTEND_PORT}:80"
-
-    depends_on:
-      backend:
-        condition: service_healthy
-
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
-
-    cpus: ${FRONTEND_CPUS}
-    cpuset: ${CPUSET}
-    mem_limit: ${FRONTEND_MEMORY}
 
 networks:
   dmr:

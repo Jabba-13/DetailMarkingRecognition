@@ -27,7 +27,7 @@ class ErrorModal extends StatelessWidget {
   }) {
     return showDialog(
       context: context,
-      barrierDismissible: false, 
+      barrierDismissible: false,
       builder: (ctx) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         child: ErrorModal(
@@ -55,7 +55,10 @@ class ErrorModal extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               IconButton(
@@ -80,9 +83,14 @@ class ErrorModal extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     side: const BorderSide(color: Colors.grey),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
-                  child: Text(backButtonText, style: const TextStyle(color: Colors.black)),
+                  child: Text(
+                    backButtonText,
+                    style: const TextStyle(color: Colors.black),
+                  ),
                 ),
               ),
               if (onRetry != null) ...[
@@ -94,12 +102,17 @@ class ErrorModal extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       backgroundColor: Colors.grey[300],
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                     ),
-                    child: const Text('Повторить', style: TextStyle(color: Colors.black)),
+                    child: const Text(
+                      'Повторить',
+                      style: TextStyle(color: Colors.black),
+                    ),
                   ),
                 ),
-              ]
+              ],
             ],
           ),
         ],
