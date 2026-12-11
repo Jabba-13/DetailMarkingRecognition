@@ -32,6 +32,11 @@ backend/data/
 *.weights
 *.ckpt
 *.safetensors
+*.pdiparams
+*.pdiparams.info
+*.pdmodel
+*.pdparams
+*.pdopt
 **/weights/
 !**/weights/.gitkeep
 mlruns/
@@ -75,6 +80,9 @@ android/.idea/
 !debug.keystore
 *.jks
 *.hprof
+*.apk
+*.aab
+.kotlin/
 
 # ===== IDE / редакторы =====
 .vscode/
@@ -93,6 +101,9 @@ docker-compose.override.yml
 *.tmp
 *.bak
 coverage/
+.coverage
+.coverage.*
+htmlcov/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

@@ -4,11 +4,18 @@ publish_to: none
 version: 0.1.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"
 
 dependencies:
   flutter:
     sdk: flutter
+
+  dio: ^5.4.0
+  flutter_secure_storage: ^9.0.0
+  camera: ^0.11.1
+  flutter_svg: ^2.0.9
+  material_ui: ^1.13.0
 
 dev_dependencies:
   flutter_test:
@@ -16,3 +23,25 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/fonts/           
+
+  fonts:
+    - family: Rosatom
+      fonts:
+        - asset: assets/fonts/Rosatom-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Rosatom-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Rosatom-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Rosatom-Italic.ttf
+          weight: 400
+          style: italic
+
+dependency_overrides:
+  # Нужно из-за конфликта версий camera / camera_android_camerax.
+  # Убрать после обновления camera до версии, где проблема исчезнет.
+  camera_android_camerax: ^0.7.6+1

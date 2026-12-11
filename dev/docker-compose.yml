@@ -3,13 +3,13 @@ name: dmr-dev
 services:
   db:
     init: true
-    image: ${POSTGRES_IMAGE:-postgres:18}
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-dmr}
       POSTGRES_USER: ${POSTGRES_USER:-dmr}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-password}
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - postgres-data:/var/lib/postgresql/data
     ports:
       - "127.0.0.1:${DEV_DB_PORT:-25432}:5432"
     healthcheck:
@@ -19,13 +19,17 @@ services:
       retries: 10
 
   s3:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+    # Архивный образ Bitnami для локального S3, версия 2025.5.24.
+    image: bitnamilegacy/minio@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-dmr-dev}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-dmr-dev-password}
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in dev/.env}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in dev/.env}
+      MINIO_SCHEME: https
+      MINIO_BROWSER: "on"
+      MINIO_SKIP_CLIENT: "yes"
     volumes:
-      - s3-data:/data
+      - s3-data:/bitnami/minio/data
+      - ./.cache/s3:/certs:ro,z
     ports:
       - "127.0.0.1:${DEV_S3_PORT:-29000}:9000"
       - "127.0.0.1:${DEV_S3_CONSOLE_PORT:-29001}:9001"
@@ -35,38 +39,85 @@ services:
     env_file:
       - ./mocks/ldap/ldap.env
     ports:
-      - "127.0.0.1:${DEV_LDAP_PORT:-21389}:1389"
+      - "127.0.0.1:${DEV_LDAP_PORT:-21389}:1636"
+    volumes:
+      - ./.cache/ldap:/certs:ro,z
 
   backend:
     build:
       context: ..
       dockerfile: dev/Dockerfile.backend
       args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
-        UV_IMAGE: ${UV_IMAGE:-ghcr.io/astral-sh/uv:0.9.11}
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+        BACKEND_BASE_IMAGE: ${BACKEND_BASE_IMAGE:?Set BACKEND_BASE_IMAGE in dev/.env}
+        PYPI_INDEX_URL: ${PYPI_INDEX_URL:?Set PYPI_INDEX_URL in dev/.env}
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --no-proxy-headers"
     environment:
-      APP_ENV: development
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-dmr}:${POSTGRES_PASSWORD:-dev-password}@db:5432/${POSTGRES_DB:-dmr}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-secret}
-      ACCESS_TOKEN_TTL_SECONDS: 900
-      REFRESH_TOKEN_TTL_SECONDS: 604800
-      LDAP_URL: ldap://ldap:1389
-      LDAP_BASE_DN: dc=dmr,dc=local
-      ALLOWED_NETWORKS: 0.0.0.0/0
-      S3_ENDPOINT_URL: http://s3:9000
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-dmr-dev}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-dmr-dev-password}
-      S3_BUCKET: ${S3_BUCKET:-dmr-dataset}
-      S3_REGION: us-east-1
-      OCR_DEVICE: cpu
-      OCR_CPU_THREADS: 2
-      MODELS_DIR: /app/models
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in dev/.env}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN in dev/.env}
+      DATA_DIR: ${DATA_DIR:?Set DATA_DIR in dev/.env}
+      NVIDIA_DRIVER_CAPABILITIES: ${NVIDIA_DRIVER_CAPABILITIES:?Set NVIDIA_DRIVER_CAPABILITIES in dev/.env}
+      ACCESS_MINUTES: ${ACCESS_MINUTES:?Set ACCESS_MINUTES in dev/.env}
+      REFRESH_DAYS: ${REFRESH_DAYS:?Set REFRESH_DAYS in dev/.env}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:?Set LOGIN_MAX_ATTEMPTS in dev/.env}
+      LOGIN_BLOCK_SECONDS: ${LOGIN_BLOCK_SECONDS:?Set LOGIN_BLOCK_SECONDS in dev/.env}
+      LDAP_SERVER: ${LDAP_SERVER:?Set LDAP_SERVER in dev/.env}
+      LDAP_PORT: ${LDAP_PORT:?Set LDAP_PORT in dev/.env}
+      LDAP_SECURITY: ${LDAP_SECURITY:?Set LDAP_SECURITY in dev/.env}
+      LDAP_BIND_USER: ${LDAP_BIND_USER:?Set LDAP_BIND_USER in dev/.env}
+      LDAP_BIND_PASSWORD: ${LDAP_BIND_PASSWORD:?Set LDAP_BIND_PASSWORD in dev/.env}
+      LDAP_CA_CERT: ${LDAP_CA_CERT:?Set LDAP_CA_CERT in dev/.env}
+      LDAP_CERT_NAMES: ${LDAP_CERT_NAMES?Set LDAP_CERT_NAMES in dev/.env; empty is allowed}
+      LDAP_SEARCH_BASE: ${LDAP_SEARCH_BASE:?Set LDAP_SEARCH_BASE in dev/.env}
+      LDAP_USER_ATTR: ${LDAP_USER_ATTR:?Set LDAP_USER_ATTR in dev/.env}
+      LDAP_OBJECT_CLASS: ${LDAP_OBJECT_CLASS:?Set LDAP_OBJECT_CLASS in dev/.env}
+      LDAP_TIMEOUT_S: ${LDAP_TIMEOUT_S:?Set LDAP_TIMEOUT_S in dev/.env}
+      YOLO_DEVICE: ${YOLO_DEVICE:?Set YOLO_DEVICE in dev/.env}
+      YOLO_CONFIDENCE: ${YOLO_CONFIDENCE:?Set YOLO_CONFIDENCE in dev/.env}
+      YOLO_IMAGE_SIZE: ${YOLO_IMAGE_SIZE:?Set YOLO_IMAGE_SIZE in dev/.env}
+      YOLO_MAX_DETECTIONS: ${YOLO_MAX_DETECTIONS:?Set YOLO_MAX_DETECTIONS in dev/.env}
+      PADDLE_DEVICE: ${PADDLE_DEVICE:?Set PADDLE_DEVICE in dev/.env}
+      ML_CPU_THREADS: ${ML_CPU_THREADS:?Set ML_CPU_THREADS in dev/.env}
+      OCR_BATCH_SIZE: ${OCR_BATCH_SIZE:?Set OCR_BATCH_SIZE in dev/.env}
+      OCR_MIN_SCORE: ${OCR_MIN_SCORE:?Set OCR_MIN_SCORE in dev/.env}
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:?Set MAX_IMAGE_BYTES in dev/.env}
+      MAX_IMAGE_PIXELS: ${MAX_IMAGE_PIXELS:?Set MAX_IMAGE_PIXELS in dev/.env}
+      RECOGNITION_TIMEOUT_SECONDS: ${RECOGNITION_TIMEOUT_SECONDS:?Set RECOGNITION_TIMEOUT_SECONDS in dev/.env}
+      RECOGNITION_TTL_SECONDS: ${RECOGNITION_TTL_SECONDS:?Set RECOGNITION_TTL_SECONDS in dev/.env}
+      RECOGNITION_CACHE_SIZE: ${RECOGNITION_CACHE_SIZE:?Set RECOGNITION_CACHE_SIZE in dev/.env}
+      RECOGNITION_CACHE_BYTES: ${RECOGNITION_CACHE_BYTES:?Set RECOGNITION_CACHE_BYTES in dev/.env}
+      WEIGHTS_PATH_YOLO: ${WEIGHTS_PATH_YOLO:?Set WEIGHTS_PATH_YOLO in dev/.env}
+      WEIGHTS_PATH_PADDLE: ${WEIGHTS_PATH_PADDLE:?Set WEIGHTS_PATH_PADDLE in dev/.env}
+      S3_ENDPOINT: ${S3_ENDPOINT:?Set S3_ENDPOINT in dev/.env}
+      S3_REGION: ${S3_REGION:?Set S3_REGION in dev/.env}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Set AWS_ACCESS_KEY_ID in dev/.env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in dev/.env}
+      S3_BUCKETS: ${S3_BUCKETS:?Set S3_BUCKETS in dev/.env}
+      SSL_CERT_FILE: ${SSL_CERT_FILE:?Set SSL_CERT_FILE in dev/.env}
+      S3_CONNECT_TIMEOUT_SECONDS: ${S3_CONNECT_TIMEOUT_SECONDS:?Set S3_CONNECT_TIMEOUT_SECONDS in dev/.env}
+      S3_READ_TIMEOUT_SECONDS: ${S3_READ_TIMEOUT_SECONDS:?Set S3_READ_TIMEOUT_SECONDS in dev/.env}
+      S3_MAX_ATTEMPTS: ${S3_MAX_ATTEMPTS:?Set S3_MAX_ATTEMPTS in dev/.env}
+      EXPORT_TIMEZONE: ${EXPORT_TIMEZONE:?Set EXPORT_TIMEZONE in dev/.env}
+      EXPORT_MAX_SAMPLES: ${EXPORT_MAX_SAMPLES:?Set EXPORT_MAX_SAMPLES in dev/.env}
+      EXPORT_MAX_BYTES: ${EXPORT_MAX_BYTES:?Set EXPORT_MAX_BYTES in dev/.env}
     volumes:
       - ../backend/app:/app/app:ro
-      - ../backend/models:/app/models:ro
+      - ../backend/scripts:/app/scripts:ro
+      - type: bind
+        source: ${MODEL_PATH_YOLO:?Set MODEL_PATH_YOLO in dev/.env}
+        target: ${WEIGHTS_PATH_YOLO:?Set WEIGHTS_PATH_YOLO in dev/.env}
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MODEL_PATH_PADDLE:?Set MODEL_PATH_PADDLE in dev/.env}
+        target: ${WEIGHTS_PATH_PADDLE:?Set WEIGHTS_PATH_PADDLE in dev/.env}
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./.cache/ldap/ca.crt:/certs/ca.crt:ro,z
     ports:
-      - "127.0.0.1:${DEV_BACKEND_PORT:-28000}:8000"
+      - "${DEV_BACKEND_BIND:-127.0.0.1}:${DEV_BACKEND_PORT:-28000}:8000"
     depends_on:
       db:
         condition: service_healthy

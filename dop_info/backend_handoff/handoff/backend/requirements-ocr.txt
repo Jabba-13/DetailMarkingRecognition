@@ -1,0 +1,4 @@
+# Install from the extracted backend bundle root, using Python 3.12.
+-r ../../requirements-ocr.lock.txt
+# Needed by the optional highpass helper imported from the existing generator.
+fonttools==4.66.1

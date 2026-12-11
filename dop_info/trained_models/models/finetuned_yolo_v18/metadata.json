@@ -1,0 +1,18 @@
+{
+  "task": "obb",
+  "names": {
+    "0": "article",
+    "1": "number",
+    "2": "unknown"
+  },
+  "metrics": {
+    "metrics/precision(B)": 0.963295519358717,
+    "metrics/recall(B)": 0.9583929632730418,
+    "metrics/mAP50(B)": 0.9814755415341868,
+    "metrics/mAP50-95(B)": 0.9329435908788016,
+    "fitness": 0.9329435908788016
+  },
+  "model": "/kaggle/temp/detailmarking_yolo/project/models/yolo/yolo11n-obb.pt",
+  "bundle_sha256": "743d0b14ba7478f9b6b3856ad8f5b8958e6ee15e2c4e3db54e397a4785083a7e",
+  "recognizer": "Separate PaddleOCR recognizer; this model does not read text."
+}

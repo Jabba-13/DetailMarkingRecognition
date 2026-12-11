@@ -4,6 +4,8 @@
 !backend/Dockerfile
 !backend/pyproject.toml
 !backend/uv.lock
+!backend/requirements.txt
+!backend/constraints.txt
 !backend/alembic.ini
 !backend/app/
 !backend/app/**

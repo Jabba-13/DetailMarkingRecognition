@@ -1,0 +1,46 @@
+{
+  "models": [
+    {
+      "role": "field_detector",
+      "architecture": "YOLO11n OBB",
+      "version": "metal-v18",
+      "path": "models/finetuned_yolo_v18/best.pt",
+      "classes": {
+        "0": "article",
+        "1": "number",
+        "2": "unknown"
+      },
+      "runtime": "ultralytics==8.3.221; tested torch==2.6.0 CPU",
+      "optimizer_available": false
+    },
+    {
+      "role": "recognizer",
+      "architecture": "cyrillic_PP-OCRv5_mobile_rec",
+      "version": "metal-v12",
+      "path": "models/finetuned_metal_v12/cyrillic_PP-OCRv5_mobile_rec",
+      "runtime": "paddlepaddle==3.2.1, paddleocr==3.3.2, paddlex==3.3.13"
+    },
+    {
+      "role": "fallback_text_detector",
+      "architecture": "PP-OCRv5_mobile_det",
+      "version": "metal-v12",
+      "path": "models/finetuned_metal_v12/PP-OCRv5_mobile_det",
+      "classes": null
+    }
+  ],
+  "not_included": "Datasets, source photographs, OCR output values, smoke-test checkpoints and unfinished v19 training.",
+  "sha256": {
+    "inference/detect_yolo.py": "782686193d9c17b85c53b497214be0faa4645fc04e6f4567c79540967e5ff695",
+    "inference/recognize_crops.py": "43f0f3189c5e807da264bcf28444ded20e7ad08fdf8dcaef0f876527704f568c",
+    "models/finetuned_metal_v12/PP-OCRv5_mobile_det/inference.json": "32b9a0a7b12ce044e918d3683e144d57c44fce3ee1adc76cac09924b572901dd",
+    "models/finetuned_metal_v12/PP-OCRv5_mobile_det/inference.pdiparams": "e8645935a1824dc07bcc6c5be3378a2c70d8612150889be9713b5469be8c8387",
+    "models/finetuned_metal_v12/PP-OCRv5_mobile_det/inference.yml": "c49ba9c3101c2a96c8828782d8c4ce2767b24f88e5af39dbd0f8d5321a7b91f2",
+    "models/finetuned_metal_v12/cyrillic_PP-OCRv5_mobile_rec/inference.json": "09556e3349a275899e599c8d5e6254cff3c1a8ec455d99f53a591f2fe539182d",
+    "models/finetuned_metal_v12/cyrillic_PP-OCRv5_mobile_rec/inference.pdiparams": "7a66383791dc0ac5e9ba08b9a84856d0647969affeddad4fdf289c466fef0df9",
+    "models/finetuned_metal_v12/cyrillic_PP-OCRv5_mobile_rec/inference.yml": "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501",
+    "models/finetuned_yolo_v18/best.pt": "b83f3026843932f84fd6593f3a2a85a66b1bd3c41f2062b1f0f40fb2f263bd76",
+    "models/finetuned_yolo_v18/metadata.json": "f23244796d0cb2fbb44134d5096bd658b9d3b438b04ea3c3b4f4a19597f5d8e4",
+    "requirements-ocr.lock.txt": "6cf292866f11f7978c3a5f435ba1c7f9f5032d3fc7753777aa7e6c9e45c93977",
+    "requirements-yolo.txt": "0f758b18f8a2105a910cee4ee2b2c8fb059a5fa38daa7b7af690d74d5ebe2c6a"
+  }
+}
