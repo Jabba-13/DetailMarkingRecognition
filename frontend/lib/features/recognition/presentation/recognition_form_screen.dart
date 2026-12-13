@@ -253,25 +253,23 @@ class _RecognitionFormScreenState extends State<RecognitionFormScreen> {
           onBack: () => Navigator.pop(context),
         );
         break;
-      case ApiException.dbUnavailable:
-      case ApiException.storageUnavailable:
-      case ApiException.saveFailed:
-      case ApiException.networkError:
-      case ApiException.networkTimeout:
-        _showSaveError();
-        break;
       default:
-        _showSaveError();
+        _showSaveError(e.code);
     }
   }
 
-  void _showSaveError() {
+  void _showSaveError([String? code]) {
+    final title = switch (code) {
+      ApiException.dbUnavailable => 'База данных недоступна',
+      ApiException.storageUnavailable => 'Хранилище фотографий недоступно',
+      ApiException.networkError || ApiException.networkTimeout =>
+        'Нет связи с сервером',
+      _ => 'Ошибка сохранения',
+    };
     ErrorModal.show(
       context,
-      title: 'Ошибка сохранения',
-      message:
-          'Не удалось сохранить данные. Проверьте связь с сервером.\n'
-          'Введённые данные остались в форме.',
+      title: title,
+      message: 'Введённые данные остались в форме. Повторите сохранение.',
       onRetry: () {
         Navigator.pop(context);
         _confirm();

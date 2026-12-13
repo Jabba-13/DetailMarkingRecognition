@@ -11,6 +11,9 @@ import 'package:detail_marking_recognition/features/recognition/domain/field_cla
 import 'package:detail_marking_recognition/features/recognition/presentation/recognition_form_screen.dart';
 
 class FormApi extends RecognitionApi {
+  FormApi(this.errorCode);
+
+  final String errorCode;
   bool failSave = true;
   List<Map<String, dynamic>>? saved;
 
@@ -31,11 +34,7 @@ class FormApi extends RecognitionApi {
   ) async {
     if (failSave) {
       failSave = false;
-      throw ApiException(
-        code: 'STORAGE_UNAVAILABLE',
-        message: 'S3 недоступен',
-        statusCode: 503,
-      );
+      throw ApiException(code: errorCode, message: 'Ошибка', statusCode: 503);
     }
     saved = fields;
   }
@@ -262,10 +261,16 @@ void main() {
     },
   );
 
-  testWidgets(
-    'form preserves edits after a failed save and sends real class IDs',
-    (tester) async {
-      final api = FormApi();
+  for (final (code, title) in [
+    (ApiException.storageUnavailable, 'Хранилище фотографий недоступно'),
+    (ApiException.dbUnavailable, 'База данных недоступна'),
+    (ApiException.networkError, 'Нет связи с сервером'),
+    (ApiException.saveFailed, 'Ошибка сохранения'),
+  ]) {
+    testWidgets('form preserves edits after $code and sends real class IDs', (
+      tester,
+    ) async {
+      final api = FormApi(code);
       final result = RecognitionResult(
         recognitionId: 'a2bf777f-b359-4606-acf7-e6977890e707',
         expiresAt: DateTime.utc(2026, 12, 11, 12, 15),
@@ -315,7 +320,7 @@ void main() {
       await tester.enterText(find.byType(TextField), ' 004218 ');
       await tester.tap(find.text('Подтвердить и сохранить'));
       await tester.pumpAndSettle();
-      expect(find.text('Ошибка сохранения'), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
       await tester.tap(find.text('К форме'));
       await tester.pumpAndSettle();
       expect(find.text(' 004218 '), findsOneWidget);
@@ -331,6 +336,6 @@ void main() {
         [45, 40],
         [5, 30],
       ]);
-    },
-  );
+    });
+  }
 }
