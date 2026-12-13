@@ -40,9 +40,7 @@ def test_corrected_fields_reach_dataset_after_storage_retry(
     buffer = BytesIO()
     Image.new("RGB", (100, 60), "gray").save(buffer, "PNG")
     photo = buffer.getvalue()
-    response = client.post(
-        "/api/recognitions", files={"photo": ("part.png", photo, "image/png")}
-    )
+    response = client.post("/api/recognitions", files={"photo": ("part.png", photo, "image/png")})
     assert response.status_code == 200
     result = response.json()
     identifier = UUID(result["recognition_id"])

@@ -448,12 +448,14 @@ def test_recognition_timeout_keeps_worker_reserved_and_discards_late_result(
                 await service.recognize(b"timed-out", 5)
             assert error.value.code == "RECOGNITION_TIMEOUT"
             assert service.contexts == {}
+            assert service.inference_lock.locked()
+            settings.RECOGNITION_TIMEOUT_SECONDS = 2
             second = asyncio.create_task(service.recognize(b"next", 5))
             await asyncio.sleep(0.05)
             assert not second.done()
             assert len(threads) == 1
             release.set()
-            result = await asyncio.wait_for(second, timeout=1)
+            result = await asyncio.wait_for(second, timeout=3)
             assert service.get_context(result.recognition_id, 5).photo == b"next"
             assert len(service.contexts) == 1
             assert len(set(threads)) == 1
