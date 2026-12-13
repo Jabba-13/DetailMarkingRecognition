@@ -13,14 +13,16 @@ import '../../recognition/presentation/widgets/exit_confirmation_dialog.dart';
 
 class PhotoPreviewScreen extends StatefulWidget {
   final String imagePath;
-  const PhotoPreviewScreen({super.key, required this.imagePath});
+  final RecognitionApi? api;
+
+  const PhotoPreviewScreen({super.key, required this.imagePath, this.api});
 
   @override
   State<PhotoPreviewScreen> createState() => _PhotoPreviewScreenState();
 }
 
 class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
-  final _api = RecognitionApi();
+  late final _api = widget.api ?? RecognitionApi();
   bool _isRecognizing = false;
 
   Future<void> _recognize() async {
@@ -36,6 +38,7 @@ class _PhotoPreviewScreenState extends State<PhotoPreviewScreen> {
           builder: (_) => RecognitionFormScreen(
             imagePath: widget.imagePath,
             result: result,
+            api: _api,
           ),
         ),
       );

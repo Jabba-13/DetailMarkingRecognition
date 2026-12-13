@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -164,14 +162,6 @@ void main() {
   testWidgets('opening and applying an OBB keeps its four rotated vertices', (
     tester,
   ) async {
-    final directory = Directory.systemTemp.createTempSync('dmr-editor-');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final photo = File('${directory.path}/photo.png')
-      ..writeAsBytesSync(
-        base64Decode(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
-        ),
-      );
     final original = <List<double>>[
       [10, 10],
       [50, 20],
@@ -189,7 +179,7 @@ void main() {
                   context: context,
                   builder: (_) => MarkingModalScreen(
                     fieldIndex: 0,
-                    imagePath: photo.path,
+                    imagePath: 'test/fixtures/part.png',
                     initialPolygon: original,
                     imageWidth: 100,
                     imageHeight: 100,
@@ -213,14 +203,6 @@ void main() {
   testWidgets(
     'dragging a vertex edits the polygon without changing the source',
     (tester) async {
-      final directory = Directory.systemTemp.createTempSync('dmr-drag-');
-      addTearDown(() => directory.deleteSync(recursive: true));
-      final photo = File('${directory.path}/photo.png')
-        ..writeAsBytesSync(
-          base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
-          ),
-        );
       final original = <List<double>>[
         [10, 10],
         [50, 20],
@@ -238,7 +220,7 @@ void main() {
                     context: context,
                     builder: (_) => MarkingModalScreen(
                       fieldIndex: 0,
-                      imagePath: photo.path,
+                      imagePath: 'test/fixtures/part.png',
                       initialPolygon: original,
                       imageWidth: 100,
                       imageHeight: 100,
@@ -283,14 +265,6 @@ void main() {
   testWidgets(
     'form preserves edits after a failed save and sends real class IDs',
     (tester) async {
-      final directory = Directory.systemTemp.createTempSync('dmr-form-');
-      addTearDown(() => directory.deleteSync(recursive: true));
-      final photo = File('${directory.path}/photo.png')
-        ..writeAsBytesSync(
-          base64Decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
-          ),
-        );
       final api = FormApi();
       final result = RecognitionResult(
         recognitionId: 'a2bf777f-b359-4606-acf7-e6977890e707',
@@ -321,7 +295,7 @@ void main() {
                     context,
                     MaterialPageRoute(
                       builder: (_) => RecognitionFormScreen(
-                        imagePath: photo.path,
+                        imagePath: 'test/fixtures/part.png',
                         result: result,
                         api: api,
                       ),
