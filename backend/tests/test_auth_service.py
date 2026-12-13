@@ -718,6 +718,8 @@ def test_s3_download_checks_hash_size_and_closes_body(settings, corrupt, limit):
 
 def test_s3_tls_accepts_configured_ca_and_rejects_untrusted_ca(settings, tmp_path):
     import hashlib
+    import os
+    import shutil
     import ssl
     import subprocess
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -728,7 +730,16 @@ def test_s3_tls_accepts_configured_ca_and_rejects_untrusted_ca(settings, tmp_pat
 
     script = Path(__file__).resolve().parents[2] / "dev/mocks/ldap/generate-certs.sh"
     certificates = tmp_path / "ldap"
-    subprocess.run(["bash", str(script), str(certificates)], capture_output=True, check=True)
+    bash = "bash"
+    if os.name == "nt" and (git := shutil.which("git")):
+        git_bash = Path(git).parents[1] / "bin/bash.exe"
+        if git_bash.exists():
+            bash = str(git_bash)
+    subprocess.run(
+        [bash, script.as_posix(), certificates.as_posix()],
+        env={**os.environ, "MSYS2_ARG_CONV_EXCL": "/CN="},
+        check=True,
+    )
     s3_certificates = tmp_path / "s3"
     data = b"photo"
 

@@ -1,13 +1,13 @@
 """Общие фикстуры тестов backend."""
 
 import os
-import ssl
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from threading import RLock
 
+import certifi
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -40,7 +40,7 @@ TEST_ENV = {
     "AWS_ACCESS_KEY_ID": "test-access-key",
     "AWS_SECRET_ACCESS_KEY": "test-secret-key",
     "S3_BUCKETS": "dmr-dataset",
-    "SSL_CERT_FILE": ssl.get_default_verify_paths().openssl_cafile,
+    "SSL_CERT_FILE": certifi.where(),
     "S3_CONNECT_TIMEOUT_SECONDS": "5",
     "S3_READ_TIMEOUT_SECONDS": "30",
     "S3_MAX_ATTEMPTS": "3",
