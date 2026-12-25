@@ -1,5 +1,5 @@
 // Подтверждение выхода из приложения.
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class ExitConfirmationDialog {
   static Future<void> show(

@@ -54,12 +54,12 @@ class AuthService:
             refresh_expires_in=self.settings.REFRESH_DAYS * 86400,
         )
 
-    def login(self, username: str, password: str) -> LoginResult:
+    def login(self, username: str, password: str, device_id: str) -> LoginResult:
         username = username.strip().casefold()
         with self.attempts_lock:
-            attempts = self.login_attempts.setdefault(username, LoginAttempts())
+            attempts = self.login_attempts.setdefault(device_id, LoginAttempts())
 
-        # Попытки одного логина выполняются по очереди. Другие логины не ждут.
+        # Попытки одного устройства идут по очереди, даже если меняется логин.
         with attempts.lock:
             now = utcnow()
             if attempts.blocked_until is not None:
@@ -68,7 +68,7 @@ class AuthService:
                     raise ApiError(
                         429,
                         "LOGIN_RATE_LIMITED",
-                        "Слишком много попыток входа. Повторите позже",
+                        "Слишком много попыток входа с этого устройства. Повторите позже",
                         headers={"Retry-After": str(math.ceil(remaining))},
                     )
                 attempts.failures = 0

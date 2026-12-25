@@ -20,8 +20,6 @@ from app.schemas.recognition import DetectedField, RecognitionResult
 
 logger = logging.getLogger(__name__)
 
-# Имена классов модели соответствуют названиям из миграции справочника.
-# Числовые ID берём из БД: они не обязаны быть 1, 2, 3.
 FIELD_CLASS_NAMES = {"article": "Артикул", "number": "Порядковый номер", "unknown": "Неизвестно"}
 
 
@@ -49,8 +47,6 @@ class RecognitionService:
         self.context_bytes = 0
 
     async def start(self) -> None:
-        # Загрузка и запросы выполняются в одном потоке; модели не разделяются
-        # между одновременно работающими потоками FastAPI.
         await asyncio.get_running_loop().run_in_executor(self.executor, self.pipeline.load)
 
     async def close(self) -> None:
@@ -80,7 +76,7 @@ class RecognitionService:
         await self.inference_lock.acquire()
         try:
             future = asyncio.get_running_loop().run_in_executor(
-                self.executor, self.pipeline.recognize, photo
+                self.executor, self.pipeline.recognize_photo, photo
             )
         except BaseException:
             self.inference_lock.release()
@@ -98,8 +94,6 @@ class RecognitionService:
                 asyncio.shield(future), timeout=self.settings.RECOGNITION_TIMEOUT_SECONDS
             )
         except TimeoutError as error:
-            # Работающий вызов C++/CUDA не прерывается отменой Future. Очередь
-            # остаётся закрытой до его завершения; поздний результат не сохраняем.
             raise ApiError(504, "RECOGNITION_TIMEOUT", "Превышено время распознавания") from error
         except ApiError:
             raise
@@ -141,7 +135,6 @@ class RecognitionService:
             return context
 
     def _remove_expired(self) -> None:
-        # Вызывается только при удержании context_lock.
         now = datetime.now(UTC)
         expired = [key for key, value in self.contexts.items() if value.result.expires_at <= now]
         for key in expired:

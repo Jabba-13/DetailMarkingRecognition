@@ -28,7 +28,7 @@ class TextRecognizer:
             enable_mkldnn=False,
         )
 
-    def recognize(self, crops: list[np.ndarray]) -> list[str | None]:
+    def recognize_text(self, crops: list[np.ndarray]) -> list[str | None]:
         if not crops:
             return []
         predictions = list(self.model.predict(input=crops, batch_size=self.settings.OCR_BATCH_SIZE))

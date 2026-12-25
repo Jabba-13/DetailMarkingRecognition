@@ -54,7 +54,6 @@ def create_app(session_factory: sessionmaker[Session] | None = None) -> FastAPI:
 
     @application.get("/health", include_in_schema=False)
     def health():
-        # Liveness для Docker; не подменяет проверку подключения репозитория БД.
         return {"status": "ok"}
 
     return application

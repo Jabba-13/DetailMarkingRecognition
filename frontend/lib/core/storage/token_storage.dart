@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -9,16 +10,32 @@ class TokenStorage {
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const _tokensKey = 'auth_tokens';
+  static const _deviceIdKey = 'device_id';
   final FlutterSecureStorage _storage;
 
   // Пара токенов записывается целиком. Выход ждёт уже начатой записи.
   static Future<void> _pendingWrite = Future<void>.value();
 
-  Future<void> _write(Future<void> Function() action) {
+  Future<T> _write<T>(Future<T> Function() action) {
     final next = _pendingWrite.then((_) => action());
-    _pendingWrite = next.catchError((Object _) {});
+    _pendingWrite = next.then<void>((_) {}, onError: (Object _) {});
     return next;
   }
+
+  // Идентификатор установки сохраняется после выхода из аккаунта.
+  Future<String> getDeviceId() => _write(() async {
+    final stored = await _storage.read(key: _deviceIdKey);
+    if (stored != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(stored)) {
+      return stored;
+    }
+    final random = Random.secure();
+    final id = List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    await _storage.write(key: _deviceIdKey, value: id);
+    return id;
+  });
 
   Future<void> saveTokens(String access, String refresh) => _write(
     () => _storage.write(

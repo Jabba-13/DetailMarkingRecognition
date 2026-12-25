@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../auth/presentation/logout_service.dart';
 import '../../../core/network/api_exception.dart';

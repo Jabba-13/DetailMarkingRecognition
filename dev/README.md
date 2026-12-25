@@ -1,12 +1,18 @@
 # Локальный запуск
 
-Команды из корня проекта:
+Для запуска сервера на Linux x86-64 нужен Docker с Compose и интернет для первой
+сборки. В Windows используйте Docker Desktop в режиме Linux-контейнеров.
+Из корня свежего клона выполните одну команду.
 
 ```sh
-cp dev/.env.example dev/.env
-bash dev/mocks/ldap/generate-certs.sh
-docker compose --env-file dev/.env -f dev/docker-compose.yml up --build
+docker compose --env-file dev/.env.example -f dev/docker-compose.yml up -d --build
 ```
+
+Compose запускает сервис `certs` со встроенным OpenSSL перед LDAP и MinIO.
+Он создаёт локальный CA и сертификаты в `dev/.cache/` и повторно использует их
+при перезапуске. Backend получает публичный сертификат CA в `/certs/ca.crt`.
+Для своих портов или путей скопируйте `dev/.env.example` в `dev/.env` и укажите
+его в параметре `--env-file`.
 
 - Backend: http://localhost:28000/docs
 - PostgreSQL: localhost:25432
@@ -29,7 +35,7 @@ Android запускается отдельно: см. [frontend/README.md](../f
 PostgreSQL, LDAP и S3 можно оставить в Docker, а API запустить из `.venv`:
 
 ```sh
-docker compose --env-file dev/.env -f dev/docker-compose.yml up -d db ldap s3
+docker compose --env-file dev/.env.example -f dev/docker-compose.yml up -d db ldap s3
 cd backend
 .venv/bin/python -m alembic upgrade head
 .venv/bin/python -m uvicorn app.main:app --env-file .env --host 127.0.0.1 --port 28000
@@ -65,22 +71,19 @@ python -m pip install -r requirements.txt -c constraints.txt
 Скрипт сертификатов создаёт общий dev CA и отдельные сертификаты LDAP/MinIO.
 Backend доверяет CA через `LDAP_CA_CERT` и `SSL_CERT_FILE`.
 Для открытия консоли MinIO добавьте `dev/.cache/ldap/ca.crt` в доверенные CA
-своего браузера или системы. Убедитесь, что перед запуском созданы оба каталога
-сертификатов: `dev/.cache/ldap` и `dev/.cache/s3`.
-В консоли MinIO войдите с `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` из
-`dev/.env` и один раз создайте бакет `dmr-dataset` (первый в `S3_BUCKETS`).
-Приложение само не создаёт бакеты и не требует таких прав в production.
-Формат `S3_BUCKETS` — имена через запятую, первый бакет используется для фото.
+своего браузера или системы. Локальный MinIO при запуске создаёт бакеты из
+`S3_BUCKETS`. По умолчанию фото сохраняются в первый бакет `dmr-dataset`.
+Для входа в консоль используйте `AWS_ACCESS_KEY_ID` и `AWS_SECRET_ACCESS_KEY`
+из выбранного env-файла.
 При обновлении старого `dev/.env` замените прежние `S3_ENDPOINT_URL`,
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` новыми именами из примера.
 
 Имена настроек и сроки токенов совпадают с production `.env.template`.
 Для LDAP-мока используются другой порт и атрибут `uid` вместо AD `sAMAccountName`.
-Создание тестового CA требует OpenSSL (в Windows можно запустить через WSL).
 Существующий dev-том PostgreSQL 18 нельзя использовать с PostgreSQL 16;
 для новой версии окружения нужен отдельный том или перенос данных.
 
-API: `POST /api/auth/login` с `username` и `password`, `/api/auth/refresh`
+API: `POST /api/auth/login` с `username`, `password` и `device_id`, `/api/auth/refresh`
 и `/api/auth/logout` с `refresh_token`. Клиент работает по HTTP.
 Токены возвращаются в JSON; access передаётся как `Authorization: Bearer ...`.
 

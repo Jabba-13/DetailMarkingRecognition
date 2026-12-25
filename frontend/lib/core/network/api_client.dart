@@ -37,6 +37,8 @@ class ApiClient {
   int _sessionVersion = 0;
   VoidCallback? onAuthLost;
 
+  Future<String> getDeviceId() => _storage.getDeviceId();
+
   static String apiBaseUrl(String value) {
     final uri = Uri.parse(value);
     if (!['http', 'https'].contains(uri.scheme) ||

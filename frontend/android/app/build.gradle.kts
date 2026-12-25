@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -7,7 +8,7 @@ plugins {
 android {
     namespace = "com.example.detail_marking_recognition"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -19,8 +20,8 @@ android {
         // Например: ru.<предприятие>.dmr или com.<организация>.dmr
         applicationId = "com.example.detail_marking_recognition"
 
-        // Согласованная минимальная версия: Android 7.0.
-        minSdk = 24
+        // Android 6.0 по требованиям приложения.
+        minSdk = 23
 
         targetSdk = flutter.targetSdkVersion
 

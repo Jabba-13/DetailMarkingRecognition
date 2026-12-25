@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+# Избегаем загрузку numpy
 if TYPE_CHECKING:
     import numpy as np
 
@@ -63,6 +64,7 @@ class FieldDetector:
             polygon[:, 1] = polygon[:, 1].clip(0, height)
             if not cv2.isContourConvex(polygon) or cv2.contourArea(polygon) < 1:
                 continue
+            
             detections.append(
                 Detection(
                     field=self.model.names[int(class_id)],

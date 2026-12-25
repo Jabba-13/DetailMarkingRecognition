@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/login_screen.dart';

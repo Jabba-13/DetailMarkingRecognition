@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     WEIGHTS_PATH_YOLO: Path
     WEIGHTS_PATH_PADDLE: Path
     YOLO_DEVICE: str
+    YOLO_OFFLINE: bool
+    YOLO_AUTOINSTALL: bool
+    YOLO_CONFIG_DIR: Path
+    PADDLE_PDX_CACHE_HOME: Path
+    PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: bool
     NVIDIA_DRIVER_CAPABILITIES: str
 
     YOLO_CONFIDENCE: float = Field(gt=0, le=1, allow_inf_nan=False)

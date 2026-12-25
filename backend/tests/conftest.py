@@ -21,6 +21,11 @@ TEST_ENV = {
     "WEIGHTS_PATH_YOLO": "/app/models/best_yolo.pt",
     "WEIGHTS_PATH_PADDLE": "/app/models/cyrillic_PP-OCRv5_mobile_rec",
     "YOLO_DEVICE": "cpu",
+    "YOLO_OFFLINE": "true",
+    "YOLO_AUTOINSTALL": "false",
+    "YOLO_CONFIG_DIR": "/app/data/ultralytics",
+    "PADDLE_PDX_CACHE_HOME": "/app/data/paddle",
+    "PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK": "True",
     "NVIDIA_DRIVER_CAPABILITIES": "compute,utility,video",
     "YOLO_CONFIDENCE": "0.25",
     "YOLO_IMAGE_SIZE": "960",
@@ -125,7 +130,7 @@ def recognition_pipeline(monkeypatch):
         def load(self):
             self.loads += 1
 
-        def recognize(self, photo):
+        def recognize_photo(self, photo):
             self.calls += 1
             return ImageSize(width=100, height=60), (
                 RecognizedField(
@@ -366,7 +371,9 @@ def pending_confirmation(settings, db_session_factory, db_auth, recognition_pipe
     from app.services.recognition import RecognitionContext, RecognitionService
     from app.services.saving import SavingService
 
-    user_id = db_auth.login(f"pending-{uuid4().hex}", "correct-password").user_id
+    user_id = db_auth.login(
+        f"pending-{uuid4().hex}", "correct-password", device_id="a" * 64
+    ).user_id
     with db_session_factory() as session:
         field_class_id = session.scalar(
             select(FieldClass.id).where(FieldClass.name == "Порядковый номер")
