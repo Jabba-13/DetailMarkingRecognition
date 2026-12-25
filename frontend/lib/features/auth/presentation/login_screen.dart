@@ -6,10 +6,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/error_modal.dart';
 import '../data/auth_api.dart';
-import '../../camera/presentation/camera_screen.dart';
+import '../../home/presentation/home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.authApi});
+
+  final AuthApi? authApi;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -17,7 +20,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _loginController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authApi = AuthApi();
+  late final _authApi = widget.authApi ?? AuthApi();
   bool _obscurePassword = true;
   bool _isLoading = false;
   bool _restoring = true;
@@ -35,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _restoreError = null;
     });
     try {
-      if (await _authApi.restoreSession() && mounted) _goToCamera();
+      if (await _authApi.restoreSession() && mounted) _goHome();
     } on ApiException catch (error) {
       if (mounted && !error.isSessionError) {
         setState(() => _restoreError = error.message);
@@ -68,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _passwordController.text,
       );
       _passwordController.clear();
-      if (mounted) _goToCamera();
+      if (mounted) _goHome();
     } on ApiException catch (error) {
       if (!mounted) return;
       final seconds = error.retryAfterSeconds;
@@ -94,9 +97,9 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _goToCamera() => Navigator.pushReplacement(
+  void _goHome() => Navigator.pushReplacement(
     context,
-    MaterialPageRoute(builder: (_) => const CameraScreen()),
+    MaterialPageRoute(builder: (_) => const HomeScreen()),
   );
 
   @override
