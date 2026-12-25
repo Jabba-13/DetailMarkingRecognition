@@ -36,8 +36,40 @@ def client(settings, repository, auth):
 
 def login(client):
     return client.post(
-        "/api/auth/login", json={"username": "operator", "password": "correct-password"}
+        "/api/auth/login",
+        json={"username": "operator", "password": "correct-password", "device_id": "a" * 64},
     )
+
+
+@pytest.mark.parametrize("device_id", [None, "", "a" * 63, "a" * 65, "X" * 64, {}, 123])
+def test_login_requires_valid_device_id(client, device_id):
+    body = {"username": "operator", "password": "correct-password"}
+    if device_id is not None:
+        body["device_id"] = device_id
+    response = client.post("/api/auth/login", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_login_blocks_device_across_logins_but_allows_other_device_on_same_ip(client):
+    for username in ("unknown-one", "unknown-two", "operator"):
+        response = client.post(
+            "/api/auth/login",
+            json={"username": username, "password": "wrong", "device_id": "a" * 64},
+        )
+        assert response.status_code == 401
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "other-user", "password": "correct-password", "device_id": "a" * 64},
+    )
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "600"
+    assert response.json()["error"]["code"] == "LOGIN_RATE_LIMITED"
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "operator", "password": "correct-password", "device_id": "b" * 64},
+    )
+    assert response.status_code == 200
 
 
 def test_json_auth_flow_and_bearer_dependency(client):
@@ -77,10 +109,7 @@ def test_missing_bearer_token_has_unified_error(client):
 def test_validation_error_does_not_echo_password_or_token(client):
     response = client.post(
         "/api/auth/login",
-        json={
-            "username": "operator",
-            "password": {"secret": "do-not-leak"},
-        },
+        json={"username": "operator", "password": {"secret": "do-not-leak"}, "device_id": "a" * 64},
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
@@ -171,7 +200,8 @@ def test_postgres_auth_endpoints_use_default_database(
     username = f"api-{uuid4().hex}"
     with TestClient(create_app()) as client:
         response = client.post(
-            "/api/auth/login", json={"username": username, "password": "correct-password"}
+            "/api/auth/login",
+            json={"username": username, "password": "correct-password", "device_id": "a" * 64},
         )
         assert response.status_code == 200
         first = response.json()
@@ -278,7 +308,7 @@ def test_recognition_pipeline_errors_use_common_envelope(
     def fail(photo):
         raise ApiError(status, code, "Проверяемая ошибка")
 
-    monkeypatch.setattr(recognition_pipeline, "recognize", fail)
+    monkeypatch.setattr(recognition_pipeline, "recognize_photo", fail)
     pair = login(client).json()
     response = client.post(
         "/api/recognitions",
@@ -370,7 +400,11 @@ def test_postgres_recognition_reads_classes_without_creating_dataset(
     with TestClient(create_app(session_factory=db_session_factory)) as db_client:
         pair = db_client.post(
             "/api/auth/login",
-            json={"username": f"recognition-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"recognition-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         headers = {"Authorization": f"Bearer {pair['access_token']}"}
         classes = db_client.get("/api/field-classes", headers=headers)
@@ -437,7 +471,11 @@ def test_postgres_confirm_is_idempotent_preserves_original_and_checks_owner(
     with TestClient(create_app(session_factory=db_session_factory)) as db_client:
         pair = db_client.post(
             "/api/auth/login",
-            json={"username": f"confirm-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"confirm-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         headers = {"Authorization": f"Bearer {pair['access_token']}"}
         photo = b"\xff\xd8test-original-photo"
@@ -502,7 +540,11 @@ def test_postgres_confirm_is_idempotent_preserves_original_and_checks_owner(
             ] == ["Исправленный-001", "0007"]
         other = db_client.post(
             "/api/auth/login",
-            json={"username": f"other-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"other-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         denied = db_client.post(
             path, headers={"Authorization": f"Bearer {other['access_token']}"}, json=body
@@ -525,7 +567,11 @@ def test_postgres_s3_success_db_failure_keeps_context_for_retry(
     with TestClient(create_app(session_factory=db_session_factory)) as db_client:
         pair = db_client.post(
             "/api/auth/login",
-            json={"username": f"retry-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"retry-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         headers = {"Authorization": f"Bearer {pair['access_token']}"}
         recognized = db_client.post(
@@ -577,7 +623,11 @@ def test_postgres_export_includes_both_dates_all_users_and_both_labels(
     with TestClient(create_app(session_factory=db_session_factory)) as db_client:
         pair = db_client.post(
             "/api/auth/login",
-            json={"username": f"downloader-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"downloader-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         headers = {"Authorization": f"Bearer {pair['access_token']}"}
         response = db_client.post(
@@ -635,7 +685,11 @@ def test_postgres_export_failure_does_not_return_partial_zip(
     with TestClient(create_app(session_factory=db_session_factory)) as db_client:
         pair = db_client.post(
             "/api/auth/login",
-            json={"username": f"failed-export-{uuid4().hex}", "password": "correct-password"},
+            json={
+                "username": f"failed-export-{uuid4().hex}",
+                "password": "correct-password",
+                "device_id": "a" * 64,
+            },
         ).json()
         exporter = db_client.app.state.exporter
         if failure == "busy":

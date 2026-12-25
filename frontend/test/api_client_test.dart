@@ -21,6 +21,9 @@ class MemoryTokens extends TokenStorage {
   int clears = 0;
 
   @override
+  Future<String> getDeviceId() async => 'a' * 64;
+
+  @override
   Future<AuthTokens?> readTokens() async => tokens;
   @override
   Future<void> saveTokens(String access, String refresh) async {
@@ -113,6 +116,7 @@ void main() {
         expect(jsonDecode(utf8.decode(body)), {
           'username': 'employee',
           'password': 'secret',
+          'device_id': 'a' * 64,
         });
         return reply(nextTokens);
       });
@@ -406,6 +410,42 @@ void main() {
     expect(await client.restoreSession(), isTrue);
     expect(storage.tokens!.accessToken, 'new-access');
   });
+
+  test('login keeps the same device ID when the username changes', () async {
+    final storage = MemoryTokens();
+    final attempts = <Map<String, dynamic>>[];
+    final client = makeClient(storage, (request, bytes) {
+      attempts.add(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
+      return failure('INVALID_CREDENTIALS');
+    });
+    final auth = AuthApi(client: client);
+    await expectLater(auth.login('unknown-one', 'wrong'), throwsA(apiError));
+    await expectLater(auth.login('unknown-two', 'wrong'), throwsA(apiError));
+    expect(attempts.map((body) => body['username']), [
+      'unknown-one',
+      'unknown-two',
+    ]);
+    expect(attempts.map((body) => body['device_id']).toSet(), {'a' * 64});
+  });
+
+  test(
+    'device ID persists across storage instances and session cleanup',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final storage = TokenStorage();
+      final ids = await Future.wait(
+        List.generate(10, (_) => storage.getDeviceId()),
+      );
+      final id = ids.first;
+      expect(id, matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(ids.toSet(), {id});
+      await storage.saveTokens('access', 'refresh');
+      await storage.clearAll();
+      expect(await storage.readTokens(), isNull);
+      expect(await TokenStorage().getDeviceId(), id);
+      expect((await const FlutterSecureStorage().readAll())['device_id'], id);
+    },
+  );
 
   test(
     'secure storage writes a whole pair and supports existing installations',

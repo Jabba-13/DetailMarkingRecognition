@@ -11,6 +11,6 @@ from app.schemas.field_class import FieldClassList
 router = APIRouter(prefix="/field-classes", tags=["recognition"])
 
 
-@router.get("", response_model=FieldClassList)
-def field_classes(request: Request, user: Annotated[CurrentUser, Depends(current_user)]):
+@router.get("", response_model=FieldClassList, dependencies=[Depends(current_user)])
+def field_classes(request: Request):
     return request.app.state.recognition.get_field_classes()

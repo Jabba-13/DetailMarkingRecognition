@@ -19,13 +19,12 @@ Android-приложение на Flutter и сервер FastAPI для рас�
 Полная инструкция: [dev/README.md](dev/README.md). Команды из корня проекта:
 
 ```sh
-cp dev/.env.example dev/.env
-bash dev/mocks/ldap/generate-certs.sh
-docker compose --env-file dev/.env -f dev/docker-compose.yml up --build
+docker compose --env-file dev/.env.example -f dev/docker-compose.yml up -d --build
 ```
 
-Проверьте пути к моделям в `dev/.env`. В консоли MinIO один раз создайте бакет
-`dmr-dataset`; приложение не создаёт бакеты автоматически.
+При первом запуске Compose создаёт сертификаты LDAP и MinIO, а MinIO создаёт
+бакеты из `S3_BUCKETS`. Для своих настроек скопируйте `dev/.env.example` в
+`dev/.env` и укажите этот файл в параметре `--env-file`.
 
 - Swagger: http://localhost:28000/docs
 - Выгрузка датасета: http://localhost:28000/api/export_dataset
@@ -38,8 +37,9 @@ Backend при старте применяет миграции, проверя�
 
 ### Android
 
-Нужны Flutter 3.50+, Dart 3.14+, Android SDK и JDK 17 или новее.
-Поддерживаются устройства с Android 7.0 (API 24) и новее.
+Нужны Flutter 3.32.8 (Dart 3.8.1), Android SDK 35, NDK 28.2.13676358 и JDK 17 или 21.
+Поддерживаются устройства с Android 6.0 (API 23) и новее.
+Flutter закреплён для поддержки Android 6; выбор SDK описан в [frontend/README.md](frontend/README.md).
 
 ```sh
 cd frontend
@@ -54,7 +54,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:28000/api
 Сборка APK:
 
 ```sh
-flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:4563/api
+flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:28000/api
 ```
 
 Результат: `frontend/build/app/outputs/flutter-apk/app-release.apk`.
@@ -115,7 +115,7 @@ S3-клиент использует `S3_ENDPOINT` (HTTPS), `S3_REGION`,
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| POST | /api/auth/login | Вход по username и password |
+| POST | /api/auth/login | Вход по username, password и device_id |
 | POST | /api/auth/refresh | Ротация пары токенов по refresh_token |
 | POST | /api/auth/logout | Отзыв сессии по refresh_token |
 | GET | /api/field-classes | Справочник классов и unknown_class_id |
@@ -137,7 +137,14 @@ Flutter хранит пару токенов в Secure Storage и восстан
 На истёкший access выполняется один общий refresh для параллельных запросов.
 Запрос повторяется с новым Bearer; для фото создаётся новый multipart.
 Сбой сети сохраняет токены для повтора, недействительный refresh возвращает на вход.
-Ограничение попыток входа задаётся сервером, клиент показывает его ошибку и `Retry-After`.
+Ограничение попыток входа задаётся сервером по `device_id`, а не по логину или IP.
+Приложение создаёт постоянный случайный идентификатор установки и хранит его
+в Secure Storage после выхода из аккаунта. Страница экспорта хранит свой ID
+в `localStorage`. Три неверные попытки с разными логинами на одном устройстве
+тоже включают блокировку на 10 минут. Клиент показывает ошибку и `Retry-After`.
+Счётчик хранится в памяти backend и сбрасывается при перезапуске сервера.
+Очистка данных клиента позволяет получить новый ID; аппаратная проверка устройства
+не используется. Формат `device_id` описан в [контракте API](frontend/API_CONTRACT.md).
 
 Ошибки API имеют общий формат:
 

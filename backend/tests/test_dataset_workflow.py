@@ -26,7 +26,11 @@ def workflow(settings, db_session_factory, db_auth, tmp_path, monkeypatch):
         with TestClient(create_app(session_factory=sessions)) as client:
             response = client.post(
                 "/api/auth/login",
-                json={"username": f"sample-{uuid4().hex}", "password": "correct-password"},
+                json={
+                    "username": f"sample-{uuid4().hex}",
+                    "password": "correct-password",
+                    "device_id": "a" * 64,
+                },
             )
             assert response.status_code == 200
             client.headers["Authorization"] = f"Bearer {response.json()['access_token']}"

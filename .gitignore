@@ -37,6 +37,9 @@ backend/data/
 *.pdmodel
 *.pdparams
 *.pdopt
+# Два файла весов, загружаемые backend при старте.
+!/dop_info/trained_models/models/finetuned_yolo_v18/best.pt
+!/dop_info/trained_models/models/finetuned_metal_v12/cyrillic_PP-OCRv5_mobile_rec/inference.pdiparams
 **/weights/
 !**/weights/.gitkeep
 mlruns/
@@ -133,3 +136,6 @@ backend/certs/*
 
 !.env.template
 !/dev/.env.example
+
+dop_info/
+rosatom_assets.zip

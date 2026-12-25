@@ -6,7 +6,7 @@ import 'package:detail_marking_recognition/features/camera/presentation/photo_pr
 import 'package:detail_marking_recognition/features/recognition/data/recognition_api.dart';
 import 'package:detail_marking_recognition/features/recognition/domain/recognition_result.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class PreviewApi extends RecognitionApi {
   final photos = <String>[];

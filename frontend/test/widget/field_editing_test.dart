@@ -8,7 +8,7 @@ import 'package:detail_marking_recognition/features/recognition/domain/field_cla
 import 'package:detail_marking_recognition/features/recognition/domain/recognition_result.dart';
 import 'package:detail_marking_recognition/features/recognition/presentation/recognition_form_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 const imagePath = 'test/fixtures/field.png';
 const save = 'Подтвердить и сохранить';

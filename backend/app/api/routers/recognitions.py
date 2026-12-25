@@ -160,6 +160,15 @@ button:disabled { opacity: .6; cursor: wait } #logout { background: #e8edf5; col
 const byId = id => document.getElementById(id);
 const message = text => { byId('message').textContent = text; };
 let tokens = null;
+function getDeviceId() {
+  const key = 'dmr_device_id';
+  let id = localStorage.getItem(key);
+  if (!id || !/^[0-9a-f]{64}$/.test(id)) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
 function clearSession() {
   tokens = null; byId('loginForm').hidden = false; byId('exportSection').hidden = true;
 }
@@ -175,7 +184,7 @@ async function postJson(url, body, access = null) {
 byId('loginForm').addEventListener('submit', async event => {
   event.preventDefault(); byId('loginButton').disabled = true; message('Выполняется вход…');
   try {
-    const response = await postJson('/api/auth/login', {username: byId('username').value, password: byId('password').value});
+    const response = await postJson('/api/auth/login', {username: byId('username').value, password: byId('password').value, device_id: getDeviceId()});
     if (!response.ok) throw new Error(await errorMessage(response));
     tokens = await response.json(); byId('password').value = '';
     byId('account').textContent = `Вы вошли как ${tokens.ad_login}`;

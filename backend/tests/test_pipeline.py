@@ -35,12 +35,12 @@ def test_small_region_does_not_shift_ocr_results(pipeline, photo):
         Detection("number", ((10, 35), (80, 35), (80, 53), (10, 53))),
     ]
     pipeline.detector.detect.return_value = detections
-    pipeline.recognizer.recognize.return_value = ["КМ.01", "0007"]
+    pipeline.recognizer.recognize_text.return_value = ["КМ.01", "0007"]
 
-    size, fields = pipeline.recognize(photo)
+    size, fields = pipeline.recognize_photo(photo)
 
     assert (size.width, size.height) == (100, 60)
-    first, last = pipeline.recognizer.recognize.call_args.args[0]
+    first, last = pipeline.recognizer.recognize_text.call_args.args[0]
     assert first[5, 5].tolist() == [0, 0, 255]
     assert last[5, 5].tolist() == [255, 0, 0]
     assert [field.detection for field in fields] == detections
@@ -51,8 +51,8 @@ def test_no_fields_stops_before_ocr(pipeline, photo):
     pipeline.detector.detect.return_value = []
 
     with pytest.raises(ApiError) as error:
-        pipeline.recognize(photo)
+        pipeline.recognize_photo(photo)
 
     assert error.value.status_code == 422
     assert error.value.code == "NO_FIELDS_DETECTED"
-    pipeline.recognizer.recognize.assert_not_called()
+    pipeline.recognizer.recognize_text.assert_not_called()

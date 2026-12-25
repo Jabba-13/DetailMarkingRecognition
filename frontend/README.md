@@ -1,8 +1,13 @@
 # Android-приложение
 
-Flutter 3.50+, Dart 3.14+, Android SDK и JDK 17 или новее.
-Минимальная версия устройства — Android 7.0 (API 24).
-Используется Material UI и шрифт Rosatom из `assets/fonts/`.
+Flutter 3.32.8 (Dart 3.8.1), Android SDK 35, NDK 28.2.13676358 и JDK 17 или 21.
+Минимальная версия устройства — Android 6.0 (API 23).
+Используется встроенный Flutter Material и шрифт Rosatom из `assets/fonts/`.
+
+Версия Flutter закреплена для поддержки Android 6: Flutter 3.35 и новее
+требуют Android 7. Версии камеры также закреплены в `pubspec.yaml`.
+Установите [Flutter 3.32.8 из архива SDK](https://docs.flutter.dev/install/archive)
+и выберите его в IDE и `PATH` перед запуском команд ниже.
 
 ## Запуск
 
@@ -39,7 +44,7 @@ flutter run --dart-define=API_BASE_URL=http://127.0.0.1:28000/api
 ```sh
 flutter analyze
 flutter test
-flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:4563/api
+flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:28000/api
 ```
 
 APK: `build/app/outputs/flutter-apk/app-release.apk`.
@@ -63,6 +68,10 @@ APK: `build/app/outputs/flutter-apk/app-release.apk`.
 Access JWT передаётся в Bearer, непрозрачный refresh — в JSON.
 Пара токенов хранится одной записью в Flutter Secure Storage.
 При запуске сохранённая сессия восстанавливается через refresh.
+Для входа приложение также передаёт `device_id`: случайный идентификатор
+установки из Secure Storage. Он сохраняется после выхода и перезапуска приложения.
+Три неверные попытки на одном устройстве блокируют вход на 10 минут,
+даже если вводить разные логины. Другие устройства не блокируются.
 Параллельные 401 используют одно обновление токенов; multipart создаётся заново
 для повторной отправки того же файла. Ошибка сети или 503 сохраняет сессию
 для повтора, недействительный refresh возвращает на экран входа.

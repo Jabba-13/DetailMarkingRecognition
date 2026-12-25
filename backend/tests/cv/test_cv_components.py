@@ -120,7 +120,7 @@ def test_bad_ocr_response(reader, photo, text, score):
         SimpleNamespace(json={"res": {"rec_text": text, "rec_score": score}})
     ]
     with pytest.raises(RuntimeError, match="Некорректный результат OCR"):
-        reader.recognize([photo])
+        reader.recognize_text([photo])
 
 
 def test_ocr_threshold(reader, photo):
@@ -129,7 +129,7 @@ def test_ocr_threshold(reader, photo):
         SimpleNamespace(json={"res": {"rec_text": "А.007", "rec_score": score}})
         for score in (limit, limit - 0.01)
     ]
-    assert reader.recognize([photo, photo]) == ["А.007", None]
+    assert reader.recognize_text([photo, photo]) == ["А.007", None]
 
 
 def test_local_warmup(settings, yolo, reader, monkeypatch):

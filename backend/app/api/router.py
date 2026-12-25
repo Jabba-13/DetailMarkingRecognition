@@ -8,12 +8,11 @@ from app.api.routers.recognitions import export_router
 from app.api.routers.recognitions import router as recognitions_router
 from app.schemas.error import ErrorResponse
 
-router = APIRouter(
-    responses={
-        code: {"model": ErrorResponse}
-        for code in (400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503, 504)
-    }
-)
+responses = dict()
+for code in (400, 401, 403, 404, 409, 413, 415, 422, 429, 500, 503, 504):
+    responses[code] = {"model": ErrorResponse}
+
+router = APIRouter(responses=responses)
 router.include_router(auth_router)
 router.include_router(field_classes_router)
 router.include_router(recognitions_router)

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../domain/recognition_result.dart';
 import '../domain/field_class.dart';
@@ -525,26 +525,24 @@ class _ClassSelectionDialogState extends State<_ClassSelectionDialog> {
                           style: AppTextStyles.caption,
                         ),
                       )
-                    : RadioGroup<int>(
-                        groupValue: widget.currentClassId,
-                        onChanged: (v) {
-                          if (v != null) Navigator.pop(context, v);
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: filtered
-                              .map(
-                                (c) => RadioListTile<int>(
-                                  title: Text(
-                                    c.name,
-                                    style: AppTextStyles.body,
-                                  ),
-                                  value: c.id,
-                                  activeColor: AppColors.primary,
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: filtered
+                            .map(
+                              (c) => RadioListTile<int>(
+                                title: Text(
+                                  c.name,
+                                  style: AppTextStyles.body,
                                 ),
-                              )
-                              .toList(),
-                        ),
+                                value: c.id,
+                                groupValue: widget.currentClassId,
+                                onChanged: (value) {
+                                  if (value != null) Navigator.pop(context, value);
+                                },
+                                activeColor: AppColors.primary,
+                              ),
+                            )
+                            .toList(),
                       ),
               ),
             ),

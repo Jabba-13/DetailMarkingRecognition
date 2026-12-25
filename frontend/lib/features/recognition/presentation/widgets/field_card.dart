@@ -1,5 +1,5 @@
 // Карточка поля: текст, класс, область и удаление.
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class FieldCard extends StatelessWidget {
   final int index;

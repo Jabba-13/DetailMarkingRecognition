@@ -17,7 +17,11 @@ def test_parallel_uploads_keep_each_operators_photos_separate(settings, reposito
         def upload(operator):
             login = client.post(
                 "/api/auth/login",
-                json={"username": f"operator-{operator}", "password": "correct-password"},
+                json={
+                    "username": f"operator-{operator}",
+                    "password": "correct-password",
+                    "device_id": f"{operator:064x}",
+                },
             )
             assert login.status_code == 200
             tokens = login.json()

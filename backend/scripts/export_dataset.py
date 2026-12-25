@@ -170,7 +170,7 @@ def main() -> None:
     result = None
     try:
         result = DatasetExporter(settings, SessionFactory, storage).build(period, args.user_id)
-        # Не перезаписываем существующий датасет при опечатке в пути.
+        # Не перезаписывать существующий датасет при опечатке в пути.
         output = None
         try:
             output = args.output.open("xb")

@@ -1,8 +1,8 @@
 """Вход, обновление токенов и выход мобильного клиента."""
 
 from fastapi import APIRouter, Request, Response
-
 from app.schemas.auth import Login, LoginResult, LogoutResult, RefreshRequest, TokenPair
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -11,7 +11,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def login(body: Login, request: Request, response: Response):
     auth = request.app.state.auth
     response.headers["Cache-Control"] = "no-store"
-    return auth.login(body.username, body.password.get_secret_value())
+    return auth.login(body.username, body.password.get_secret_value(), body.device_id)
 
 
 @router.post("/refresh", response_model=TokenPair)

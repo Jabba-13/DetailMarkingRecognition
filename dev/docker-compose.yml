@@ -1,6 +1,21 @@
 name: dmr-dev
 
 services:
+  certs:
+    image: bitnamilegacy/openldap:2.6
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        bash /generate-certs.sh /generated/ldap
+        install -m 644 /generated/ldap/ca.crt /trust/ca.crt
+    volumes:
+      - ./mocks/ldap/generate-certs.sh:/generate-certs.sh:ro,z
+      - ./.cache/ldap:/generated/ldap:z
+      - ./.cache/s3:/generated/s3:z
+      - dev-ca:/trust
+
   db:
     init: true
     image: ${POSTGRES_IMAGE:-postgres:16-alpine}
@@ -19,6 +34,9 @@ services:
       retries: 10
 
   s3:
+    depends_on:
+      certs:
+        condition: service_completed_successfully
     # Архивный образ Bitnami для локального S3, версия 2025.5.24.
     image: bitnamilegacy/minio@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
     environment:
@@ -26,8 +44,11 @@ services:
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?Set AWS_SECRET_ACCESS_KEY in dev/.env}
       MINIO_SCHEME: https
       MINIO_BROWSER: "on"
-      MINIO_SKIP_CLIENT: "yes"
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKETS:?Set S3_BUCKETS in dev/.env}
+      CURL_CA_BUNDLE: /trust/ca.crt
+      SSL_CERT_FILE: /trust/ca.crt
     volumes:
+      - dev-ca:/trust:ro
       - s3-data:/bitnami/minio/data
       - ./.cache/s3:/certs:ro,z
     ports:
@@ -35,6 +56,9 @@ services:
       - "127.0.0.1:${DEV_S3_CONSOLE_PORT:-29001}:9001"
 
   ldap:
+    depends_on:
+      certs:
+        condition: service_completed_successfully
     image: bitnamilegacy/openldap:2.6
     env_file:
       - ./mocks/ldap/ldap.env
@@ -73,6 +97,11 @@ services:
       LDAP_OBJECT_CLASS: ${LDAP_OBJECT_CLASS:?Set LDAP_OBJECT_CLASS in dev/.env}
       LDAP_TIMEOUT_S: ${LDAP_TIMEOUT_S:?Set LDAP_TIMEOUT_S in dev/.env}
       YOLO_DEVICE: ${YOLO_DEVICE:?Set YOLO_DEVICE in dev/.env}
+      YOLO_OFFLINE: "${YOLO_OFFLINE:?Set YOLO_OFFLINE in dev/.env}"
+      YOLO_AUTOINSTALL: "${YOLO_AUTOINSTALL:?Set YOLO_AUTOINSTALL in dev/.env}"
+      YOLO_CONFIG_DIR: ${YOLO_CONFIG_DIR:?Set YOLO_CONFIG_DIR in dev/.env}
+      PADDLE_PDX_CACHE_HOME: ${PADDLE_PDX_CACHE_HOME:?Set PADDLE_PDX_CACHE_HOME in dev/.env}
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "${PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK:?Set PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK in dev/.env}"
       YOLO_CONFIDENCE: ${YOLO_CONFIDENCE:?Set YOLO_CONFIDENCE in dev/.env}
       YOLO_IMAGE_SIZE: ${YOLO_IMAGE_SIZE:?Set YOLO_IMAGE_SIZE in dev/.env}
       YOLO_MAX_DETECTIONS: ${YOLO_MAX_DETECTIONS:?Set YOLO_MAX_DETECTIONS in dev/.env}
@@ -101,21 +130,23 @@ services:
       EXPORT_MAX_SAMPLES: ${EXPORT_MAX_SAMPLES:?Set EXPORT_MAX_SAMPLES in dev/.env}
       EXPORT_MAX_BYTES: ${EXPORT_MAX_BYTES:?Set EXPORT_MAX_BYTES in dev/.env}
     volumes:
-      - ../backend/app:/app/app:ro
-      - ../backend/scripts:/app/scripts:ro
+      - ../backend/app:/app/app:ro,z
+      - ../backend/scripts:/app/scripts:ro,z
       - type: bind
         source: ${MODEL_PATH_YOLO:?Set MODEL_PATH_YOLO in dev/.env}
         target: ${WEIGHTS_PATH_YOLO:?Set WEIGHTS_PATH_YOLO in dev/.env}
         read_only: true
         bind:
           create_host_path: false
+          selinux: z
       - type: bind
         source: ${MODEL_PATH_PADDLE:?Set MODEL_PATH_PADDLE in dev/.env}
         target: ${WEIGHTS_PATH_PADDLE:?Set WEIGHTS_PATH_PADDLE in dev/.env}
         read_only: true
         bind:
           create_host_path: false
-      - ./.cache/ldap/ca.crt:/certs/ca.crt:ro,z
+          selinux: z
+      - dev-ca:/certs:ro
     ports:
       - "${DEV_BACKEND_BIND:-127.0.0.1}:${DEV_BACKEND_PORT:-28000}:8000"
     depends_on:
@@ -127,5 +158,6 @@ services:
         condition: service_started
 
 volumes:
+  dev-ca:
   postgres-data:
   s3-data:

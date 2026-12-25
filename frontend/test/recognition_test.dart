@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:detail_marking_recognition/features/recognition/domain/recognition_result.dart';
 import 'package:detail_marking_recognition/features/recognition/presentation/marking_modal_screen.dart';

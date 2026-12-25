@@ -6,9 +6,10 @@ class AuthApi {
   final ApiClient _api;
 
   Future<AuthTokens> login(String username, String password) async {
+    final deviceId = await _api.getDeviceId();
     final response = await _api.post<Map<String, dynamic>>(
       '/auth/login',
-      data: {'username': username, 'password': password},
+      data: {'username': username, 'password': password, 'device_id': deviceId},
       authenticated: false,
     );
     final tokens = AuthTokens.fromJson(response.data!);

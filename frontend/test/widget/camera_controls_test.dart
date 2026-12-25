@@ -6,7 +6,7 @@ import 'package:detail_marking_recognition/features/camera/presentation/camera_s
 import 'package:detail_marking_recognition/features/camera/presentation/photo_preview_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class CameraStub extends CameraPlatform {
   bool available = true;

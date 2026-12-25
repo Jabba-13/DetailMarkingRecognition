@@ -18,7 +18,7 @@ from app.services import auth as auth_module
 
 
 def test_login_issues_json_tokens_and_stores_only_hash(auth, repository):
-    result = auth.login(" Operator ", "correct-password")
+    result = auth.login(" Operator ", "correct-password", device_id="a" * 64)
     assert result.ad_login == "operator"
     assert result.expires_in == 120 * 60
     assert result.refresh_expires_in == 7 * 86400
@@ -31,7 +31,7 @@ def test_login_issues_json_tokens_and_stores_only_hash(auth, repository):
 
 
 def test_refresh_rotates_in_same_session_and_rejects_reuse(auth, repository):
-    old = auth.login("operator", "correct-password")
+    old = auth.login("operator", "correct-password", device_id="a" * 64)
     new = auth.refresh(old.refresh_token)
     assert new.refresh_token != old.refresh_token
     old_record = repository.tokens[hash_refresh_token(old.refresh_token)]
@@ -45,8 +45,8 @@ def test_refresh_rotates_in_same_session_and_rejects_reuse(auth, repository):
 
 
 def test_logout_with_old_token_revokes_rotated_token_only_in_its_session(auth, repository):
-    first = auth.login("operator", "correct-password")
-    other_session = auth.login("operator", "correct-password")
+    first = auth.login("operator", "correct-password", device_id="a" * 64)
+    other_session = auth.login("operator", "correct-password", device_id="a" * 64)
     rotated = auth.refresh(first.refresh_token)
     auth.logout(first.refresh_token)
     auth.logout(first.refresh_token)
@@ -64,7 +64,7 @@ def test_unknown_logout_is_idempotent(auth):
 
 
 def test_expired_refresh(auth, repository, clock):
-    result = auth.login("operator", "correct-password")
+    result = auth.login("operator", "correct-password", device_id="a" * 64)
     clock.now += timedelta(days=8)
     with pytest.raises(ApiError) as error:
         auth.refresh(result.refresh_token)
@@ -72,14 +72,14 @@ def test_expired_refresh(auth, repository, clock):
 
 
 def test_missing_user_denies_refresh(auth, repository):
-    result = auth.login("operator", "correct-password")
+    result = auth.login("operator", "correct-password", device_id="a" * 64)
     repository.users.clear()
     with pytest.raises(ApiError):
         auth.refresh(result.refresh_token)
 
 
 def test_rotation_rolls_back_if_insert_fails(auth, repository, monkeypatch):
-    result = auth.login("operator", "correct-password")
+    result = auth.login("operator", "correct-password", device_id="a" * 64)
     original = repository.tokens[hash_refresh_token(result.refresh_token)]
 
     def fail(*args):
@@ -92,7 +92,7 @@ def test_rotation_rolls_back_if_insert_fails(auth, repository, monkeypatch):
 
 
 def test_refresh_rereads_after_session_lock(auth, repository, monkeypatch, clock):
-    result = auth.login("operator", "correct-password")
+    result = auth.login("operator", "correct-password", device_id="a" * 64)
 
     def revoke_while_waiting(session_id):
         key = hash_refresh_token(result.refresh_token)
@@ -104,7 +104,7 @@ def test_refresh_rereads_after_session_lock(auth, repository, monkeypatch, clock
 
 
 def test_two_concurrent_refresh_requests_issue_only_one_pair(auth):
-    result = auth.login("operator", "correct-password")
+    result = auth.login("operator", "correct-password", device_id="a" * 64)
 
     def refresh():
         try:
@@ -120,24 +120,64 @@ def test_two_concurrent_refresh_requests_issue_only_one_pair(auth):
 def test_three_failed_logins_block_for_ten_minutes(auth, clock):
     for _ in range(3):
         with pytest.raises(ApiError) as error:
-            auth.login("OPERATOR", "wrong-password")
+            auth.login("OPERATOR", "wrong-password", device_id="a" * 64)
         assert error.value.code == "INVALID_CREDENTIALS"
     with pytest.raises(ApiError) as error:
-        auth.login("operator", "correct-password")
+        auth.login("operator", "correct-password", device_id="a" * 64)
     assert error.value.code == "LOGIN_RATE_LIMITED"
     assert error.value.headers["Retry-After"] == "600"
     clock.now += timedelta(seconds=600)
-    assert auth.login("operator", "correct-password")
+    assert auth.login("operator", "correct-password", device_id="a" * 64)
 
 
 def test_success_resets_failures(auth):
     for _ in range(2):
         with pytest.raises(ApiError):
-            auth.login("operator", "wrong")
-    auth.login("operator", "correct-password")
+            auth.login("operator", "wrong", device_id="a" * 64)
+    auth.login("operator", "correct-password", device_id="a" * 64)
     with pytest.raises(ApiError) as error:
-        auth.login("operator", "wrong")
+        auth.login("operator", "wrong", device_id="a" * 64)
     assert error.value.code == "INVALID_CREDENTIALS"
+
+
+def test_device_limit_counts_unknown_users_and_changing_logins(auth, monkeypatch, clock):
+    calls = []
+
+    def directory(settings, username, password):
+        calls.append(username)
+        return username if username == "operator" and password == "correct-password" else None
+
+    monkeypatch.setattr(auth_module, "authenticate_ldap", directory)
+    for username in ("unknown-one", "unknown-two", "operator"):
+        with pytest.raises(ApiError) as error:
+            auth.login(username, "wrong-password", device_id="a" * 64)
+        assert error.value.code == "INVALID_CREDENTIALS"
+    with pytest.raises(ApiError) as error:
+        auth.login("operator", "correct-password", device_id="a" * 64)
+    assert error.value.code == "LOGIN_RATE_LIMITED"
+    assert len(calls) == 3
+
+    # Другой телефон с тем же логином и с той же сетью может войти.
+    assert auth.login("operator", "correct-password", device_id="b" * 64)
+    clock.now += timedelta(seconds=599.5)
+    with pytest.raises(ApiError) as error:
+        auth.login("operator", "correct-password", device_id="a" * 64)
+    assert error.value.headers["Retry-After"] == "1"
+    clock.now += timedelta(seconds=0.5)
+    assert auth.login("operator", "correct-password", device_id="a" * 64)
+
+
+def test_success_on_another_device_does_not_reset_failed_attempts(auth):
+    for _ in range(2):
+        with pytest.raises(ApiError):
+            auth.login("operator", "wrong-password", device_id="a" * 64)
+    assert auth.login("operator", "correct-password", device_id="b" * 64)
+    with pytest.raises(ApiError) as error:
+        auth.login("different-login", "wrong-password", device_id="a" * 64)
+    assert error.value.code == "INVALID_CREDENTIALS"
+    with pytest.raises(ApiError) as error:
+        auth.login("operator", "correct-password", device_id="a" * 64)
+    assert error.value.code == "LOGIN_RATE_LIMITED"
 
 
 def test_ad_failure_does_not_count_as_bad_password(auth, monkeypatch):
@@ -149,13 +189,13 @@ def test_ad_failure_does_not_count_as_bad_password(auth, monkeypatch):
     monkeypatch.setattr(auth_module, "authenticate_ldap", unavailable)
     for _ in range(4):
         with pytest.raises(ApiError) as error:
-            auth.login("operator", "correct-password")
+            auth.login("operator", "correct-password", device_id="a" * 64)
         assert error.value.code == "AD_UNAVAILABLE"
     monkeypatch.setattr(auth_module, "authenticate_ldap", original)
-    assert auth.login("operator", "correct-password")
+    assert auth.login("operator", "correct-password", device_id="a" * 64)
 
 
-def test_ten_users_can_authenticate_concurrently(auth, monkeypatch):
+def test_ten_devices_can_authenticate_concurrently(auth, monkeypatch):
     all_started = Barrier(10)
 
     def directory(settings, username, password):
@@ -165,7 +205,12 @@ def test_ten_users_can_authenticate_concurrently(auth, monkeypatch):
     monkeypatch.setattr(auth_module, "authenticate_ldap", directory)
     with ThreadPoolExecutor(max_workers=10) as pool:
         results = list(
-            pool.map(lambda number: auth.login(f"operator{number}", "password"), range(10))
+            pool.map(
+                lambda number: auth.login(
+                    f"operator{number}", "password", device_id=f"{number:064x}"
+                ),
+                range(10),
+            )
         )
     assert len({result.user_id for result in results}) == 10
 
@@ -179,9 +224,9 @@ def test_parallel_bad_passwords_cannot_bypass_login_limit(auth, monkeypatch):
         with lock:
             calls += 1
 
-    def login(_):
+    def login(number):
         try:
-            auth.login("operator", "wrong-password")
+            auth.login(f"unknown{number}", "wrong-password", device_id="a" * 64)
         except ApiError as error:
             return error.code
 
@@ -196,19 +241,23 @@ def test_parallel_bad_passwords_cannot_bypass_login_limit(auth, monkeypatch):
 def test_failed_password_count_resets_on_success_or_after_block(auth, clock):
     for _ in range(2):
         with pytest.raises(ApiError):
-            auth.login("operator", "wrong-password")
+            auth.login("operator", "wrong-password", device_id="a" * 64)
     clock.now += timedelta(minutes=11)
     with pytest.raises(ApiError):
-        auth.login("operator", "wrong-password")
+        auth.login("operator", "wrong-password", device_id="a" * 64)
     with pytest.raises(ApiError) as error:
-        auth.login("operator", "correct-password")
+        auth.login("operator", "correct-password", device_id="a" * 64)
     assert error.value.code == "LOGIN_RATE_LIMITED"
 
 
 def test_postgres_concurrent_first_logins_create_one_user(db_auth, db_session_factory):
     username = f"parallel-{uuid4().hex}"
     with ThreadPoolExecutor(max_workers=5) as pool:
-        results = list(pool.map(lambda _: db_auth.login(username, "correct-password"), range(5)))
+        results = list(
+            pool.map(
+                lambda _: db_auth.login(username, "correct-password", device_id="a" * 64), range(5)
+            )
+        )
     assert len({result.user_id for result in results}) == 1
     with db_session_factory.begin() as session:
         users = list(session.scalars(select(User).where(User.ad_login == username)))
@@ -223,7 +272,7 @@ def test_postgres_concurrent_first_logins_create_one_user(db_auth, db_session_fa
 
 
 def test_postgres_concurrent_refresh_rereads_after_lock(db_auth, db_session_factory, monkeypatch):
-    first = db_auth.login(f"refresh-{uuid4().hex}", "correct-password")
+    first = db_auth.login(f"refresh-{uuid4().hex}", "correct-password", device_id="a" * 64)
     both_read = Barrier(2)
     original_lock = AuthRepository.lock_session
 
@@ -254,7 +303,7 @@ def test_postgres_concurrent_refresh_rereads_after_lock(db_auth, db_session_fact
 def test_postgres_refresh_and_logout_leave_no_active_tokens(
     db_auth, db_session_factory, monkeypatch
 ):
-    first = db_auth.login(f"logout-{uuid4().hex}", "correct-password")
+    first = db_auth.login(f"logout-{uuid4().hex}", "correct-password", device_id="a" * 64)
     both_read = Barrier(2)
     original_lock = AuthRepository.lock_session
 
@@ -285,7 +334,7 @@ def test_postgres_refresh_and_logout_leave_no_active_tokens(
 
 
 def test_postgres_rotation_rolls_back_if_insert_fails(db_auth, db_session_factory, monkeypatch):
-    first = db_auth.login(f"rollback-{uuid4().hex}", "correct-password")
+    first = db_auth.login(f"rollback-{uuid4().hex}", "correct-password", device_id="a" * 64)
 
     def fail(*args):
         raise RuntimeError("test insert failed")
@@ -429,16 +478,16 @@ def test_recognition_timeout_keeps_worker_reserved_and_discards_late_result(
 
     settings.RECOGNITION_TIMEOUT_SECONDS = 0.02
     release = Event()
-    original = recognition_pipeline.recognize
+    original = recognition_pipeline.recognize_photo
     threads = []
 
-    def recognize(photo):
+    def recognize_photo(photo):
         threads.append(get_ident())
         if len(threads) == 1:
             assert release.wait(5)
         return original(photo)
 
-    monkeypatch.setattr(recognition_pipeline, "recognize", recognize)
+    monkeypatch.setattr(recognition_pipeline, "recognize_photo", recognize_photo)
 
     async def scenario():
         service = RecognitionService(settings, repository, recognition_pipeline)
@@ -476,7 +525,7 @@ def test_recognition_failure_does_not_create_context(
     def fail(photo):
         raise RuntimeError("internal-model-path")
 
-    monkeypatch.setattr(recognition_pipeline, "recognize", fail)
+    monkeypatch.setattr(recognition_pipeline, "recognize_photo", fail)
 
     async def scenario():
         service = RecognitionService(settings, repository, recognition_pipeline)
@@ -506,8 +555,8 @@ def test_ocr_preserves_original_text_and_distinguishes_unreadable(settings):
             for text, score in [("  КМ.001/02  ", 0.99), ("0007", 0.95), ("?", 0.1), ("", 0.9)]
         ]
     )
-    assert recognizer.recognize([None] * 4) == ["  КМ.001/02  ", "0007", None, None]
-    assert recognizer.recognize([]) == []
+    assert recognizer.recognize_text([None] * 4) == ["  КМ.001/02  ", "0007", None, None]
+    assert recognizer.recognize_text([]) == []
 
 
 def test_ocr_detects_missing_predictions(settings):
@@ -519,7 +568,7 @@ def test_ocr_detects_missing_predictions(settings):
     recognizer.settings = settings
     recognizer.model = SimpleNamespace(predict=lambda **kwargs: [])
     with pytest.raises(RuntimeError):
-        recognizer.recognize([None])
+        recognizer.recognize_text([None])
 
 
 @pytest.mark.parametrize(
