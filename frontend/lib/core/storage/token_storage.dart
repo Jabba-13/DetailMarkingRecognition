@@ -10,6 +10,7 @@ class TokenStorage {
     : _storage = storage ?? const FlutterSecureStorage();
 
   static const _tokensKey = 'auth_tokens';
+  static const _serverKey = 'api_base_url';
   static const _deviceIdKey = 'device_id';
   final FlutterSecureStorage _storage;
 
@@ -36,6 +37,14 @@ class TokenStorage {
     await _storage.write(key: _deviceIdKey, value: id);
     return id;
   });
+
+  Future<String?> readServer() async {
+    await _pendingWrite;
+    return _storage.read(key: _serverKey);
+  }
+
+  Future<void> saveServer(String url) =>
+      _write(() => _storage.write(key: _serverKey, value: url));
 
   Future<void> saveTokens(String access, String refresh) => _write(
     () => _storage.write(

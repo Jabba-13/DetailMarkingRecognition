@@ -2,21 +2,21 @@ import '../../../core/network/api_client.dart';
 import '../domain/auth_tokens.dart';
 
 class AuthApi {
-  AuthApi({ApiClient? client}) : _api = client ?? ApiClient();
-  final ApiClient _api;
+  AuthApi({ApiClient? client}) : client = client ?? ApiClient();
+  final ApiClient client;
 
   Future<AuthTokens> login(String username, String password) async {
-    final deviceId = await _api.getDeviceId();
-    final response = await _api.post<Map<String, dynamic>>(
+    final deviceId = await client.getDeviceId();
+    final response = await client.post<Map<String, dynamic>>(
       '/auth/login',
       data: {'username': username, 'password': password, 'device_id': deviceId},
       authenticated: false,
     );
     final tokens = AuthTokens.fromJson(response.data!);
-    await _api.saveTokens(tokens);
+    await client.saveTokens(tokens);
     return tokens;
   }
 
-  Future<bool> restoreSession() => _api.restoreSession();
-  Future<void> logout() => _api.logout();
+  Future<bool> restoreSession() => client.restoreSession();
+  Future<void> logout() => client.logout();
 }

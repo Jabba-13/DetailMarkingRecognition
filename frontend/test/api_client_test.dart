@@ -21,6 +21,9 @@ class MemoryTokens extends TokenStorage {
   int clears = 0;
 
   @override
+  Future<String?> readServer() async => 'http://api.test/api';
+
+  @override
   Future<String> getDeviceId() async => 'a' * 64;
 
   @override

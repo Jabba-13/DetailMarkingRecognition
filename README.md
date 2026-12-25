@@ -51,11 +51,15 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:28000/api
 На телефоне укажите IP компьютера в локальной сети. В dev для доступа с телефона
 предусмотрен `DEV_BACKEND_BIND=0.0.0.0`.
 
-Сборка APK:
+Сборка APK для демонстрации:
 
 ```sh
-flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:28000/api
+flutter build apk --release --dart-define=ALLOW_SERVER_CHANGE=true
 ```
+
+На экране входа нажмите адрес под логотипом или удерживайте логотип.
+Введите IP компьютера, нажмите «Проверить» и «Сохранить».
+Порт стенда по умолчанию — 28000. Для другой сети пересборка не нужна.
 
 Результат: `frontend/build/app/outputs/flutter-apk/app-release.apk`.
 Порт production берётся из `BACKEND_PORT`. Сейчас release использует debug-ключ;

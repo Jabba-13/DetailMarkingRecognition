@@ -24,6 +24,11 @@ class ApiClient {
           ),
       _storage = storage ?? TokenStorage();
 
+  static const allowServerChange = bool.fromEnvironment(
+    'ALLOW_SERVER_CHANGE',
+    defaultValue: !kReleaseMode || !bool.hasEnvironment('API_BASE_URL'),
+  );
+
   static final _instance = ApiClient._internal();
 
   factory ApiClient({Dio? dio, TokenStorage? storage}) =>
@@ -50,6 +55,89 @@ class ApiClient {
     }
     final base = value.replaceFirst(RegExp(r'/+$'), '');
     return base.endsWith('/api') ? base : '$base/api';
+  }
+
+  String get serverAddress =>
+      _dio.options.baseUrl.replaceFirst(RegExp(r'/api$'), '');
+
+  static String serverUrl(String input) {
+    final text = input.trim();
+    const invalid = FormatException(
+      'Введите IP или домен, например 192.168.1.105:28000',
+    );
+    if (text.isEmpty || RegExp(r'[\s\\@%?#]').hasMatch(text)) throw invalid;
+    final bare = !text.contains('://');
+    final url = bare ? 'http://$text' : text;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        RegExp(r':(?:/|$)').hasMatch(url.split('://').last) ||
+        !['', '/', '/api', '/api/'].contains(uri.path) ||
+        uri.port < 1 ||
+        uri.port > 65535) {
+      throw invalid;
+    }
+    final host = uri.host;
+    if (RegExp(r'^[0-9.]+$').hasMatch(host)) {
+      final parts = host.split('.');
+      if (parts.length != 4 ||
+          parts.any(
+            (part) =>
+                !RegExp(r'^(0|[1-9]\d{0,2})$').hasMatch(part) ||
+                int.parse(part) > 255,
+          )) {
+        throw invalid;
+      }
+    } else if (!host.contains(':')) {
+      final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+      if (host.length > 253 || !host.split('.').every(label.hasMatch)) {
+        throw invalid;
+      }
+    }
+    final base = bare && !RegExp(r':\d+(?:/|$)').hasMatch(text)
+        ? uri.replace(port: 28000)
+        : uri;
+    return apiBaseUrl(base.origin);
+  }
+
+  Future<void> loadServer() async {
+    final saved = await _storage.readServer();
+    if (saved == _dio.options.baseUrl) return;
+    if (saved != null && allowServerChange) {
+      _dio.options.baseUrl = apiBaseUrl(saved);
+    } else {
+      // У старых сборок нет адреса, к которому относится сохранённый сеанс.
+      await _storage.clearAll();
+      await _storage.saveServer(_dio.options.baseUrl);
+    }
+  }
+
+  Future<bool> checkServer(String input) async {
+    final url = serverUrl(input);
+    final response = await _dio
+        .get<dynamic>(
+          Uri.parse(url).resolve('/health').toString(),
+          options: Options(
+            followRedirects: false,
+            receiveTimeout: const Duration(seconds: 5),
+          ),
+        )
+        .timeout(const Duration(seconds: 6));
+    final data = response.data;
+    return response.statusCode == 200 && data is Map && data['status'] == 'ok';
+  }
+
+  Future<bool> changeServer(String input) async {
+    if (!allowServerChange) throw StateError('Адрес задан при сборке');
+    final url = serverUrl(input);
+    if (url == _dio.options.baseUrl) return false;
+    _sessionVersion++;
+    _refreshFuture = null;
+    await _storage.clearAll();
+    await _storage.saveServer(url);
+    _dio.options.baseUrl = url;
+    return true;
   }
 
   Future<void> saveTokens(AuthTokens tokens) async {
@@ -108,6 +196,7 @@ class ApiClient {
   Future<void> _performRefresh() async {
     final version = _sessionVersion;
     final tokens = await _storage.readTokens();
+    if (version != _sessionVersion) return;
     if (tokens == null) {
       await _loseSession(version);
       throw ApiException(
@@ -151,9 +240,17 @@ class ApiClient {
     for (var attempt = 0; attempt < 2; attempt++) {
       final access = authenticated ? await _storage.getAccessToken() : null;
       try {
+        final body = form == null ? data : await form();
+        if (version != _sessionVersion) {
+          throw ApiException(
+            code: 'SESSION_CHANGED',
+            message: 'Сессия завершена',
+            statusCode: 401,
+          );
+        }
         return await _dio.request<T>(
           path,
-          data: form == null ? data : await form(),
+          data: body,
           queryParameters: queryParameters,
           options: Options(
             method: method,

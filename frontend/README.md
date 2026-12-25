@@ -25,9 +25,16 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:28000/api
 Backend должен быть доступен с устройства. В dev для этого предусмотрен
 `DEV_BACKEND_BIND=0.0.0.0`.
 
-`API_BASE_URL` задаётся при запуске или сборке. Префикс `/api` добавляется,
-если в адресе его нет. По умолчанию используется адрес эмулятора выше.
-Клиент работает по HTTP, как предусмотрено текущим окружением.
+### Смена сервера
+
+На экране входа нажмите на адрес под логотипом или удерживайте сам логотип.
+Введите IP компьютера, например `192.168.1.105`, домен с портом или полный URL.
+Для адреса без схемы используется HTTP, порт по умолчанию — 28000.
+Можно указать `https://dmr.example.org`. Путь `/api` добавляется автоматически.
+
+«Проверить» запрашивает `/health` без авторизации. «Сохранить» меняет адрес,
+очищает локальный сеанс и поля входа. Адрес сохраняется после перезапуска.
+Для стенда по HTTP используйте только тестовые учётные записи.
 
 Для телефона, подключённого по USB с включённой отладкой:
 
@@ -44,8 +51,13 @@ flutter run --dart-define=API_BASE_URL=http://127.0.0.1:28000/api
 ```sh
 flutter analyze
 flutter test
-flutter build apk --release --dart-define=API_BASE_URL=http://SERVER_IP:28000/api
+flutter build apk --release --dart-define=ALLOW_SERVER_CHANGE=true
 ```
+
+В release-сборке с заданным `API_BASE_URL` адрес по умолчанию фиксирован.
+Чтобы разрешить его изменение на стенде, добавьте `--dart-define=ALLOW_SERVER_CHANGE=true`.
+Для предприятия задайте `--dart-define=API_BASE_URL=https://dmr.example.org/api`
+и `--dart-define=ALLOW_SERVER_CHANGE=false`.
 
 APK: `build/app/outputs/flutter-apk/app-release.apk`.
 В текущем Gradle-файле release подписывается debug-ключом.

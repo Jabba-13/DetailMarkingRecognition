@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/widgets/error_modal.dart';
 import '../data/auth_api.dart';
 import '../../home/presentation/home_screen.dart';
+import 'server_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.authApi});
@@ -38,6 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _restoreError = null;
     });
     try {
+      await _authApi.client.loadServer();
       if (await _authApi.restoreSession() && mounted) _goHome();
     } on ApiException catch (error) {
       if (mounted && !error.isSessionError) {
@@ -50,6 +53,23 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
+  }
+
+  Future<void> _editServer() async {
+    if (_restoring || _isLoading) return;
+    FocusScope.of(context).unfocus();
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ServerDialog(client: _authApi.client),
+    );
+    if (!mounted || changed != true) return;
+    _loginController.clear();
+    _passwordController.clear();
+    setState(() {
+      _obscurePassword = true;
+      _restoreError = null;
+    });
   }
 
   Future<void> _handleLogin() async {
@@ -124,8 +144,28 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 20),
-                  SvgPicture.asset('assets/images/brand-logo.svg', height: 80),
-                  const SizedBox(height: 32),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onLongPress: ApiClient.allowServerChange && !_isLoading
+                        ? _editServer
+                        : null,
+                    child: SvgPicture.asset(
+                      'assets/images/brand-logo.svg',
+                      height: 80,
+                    ),
+                  ),
+                  if (ApiClient.allowServerChange) ...[
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: _isLoading ? null : _editServer,
+                      icon: const Icon(Icons.dns_outlined, size: 18),
+                      label: Text(
+                        _authApi.client.serverAddress,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
                   Text('Вход', style: AppTextStyles.h2),
                   const SizedBox(height: 16),
                   if (_restoreError != null) ...[
