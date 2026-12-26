@@ -119,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _goHome() => Navigator.pushReplacement(
     context,
-    MaterialPageRoute(builder: (_) => const HomeScreen()),
+    MaterialPageRoute(builder: (_) => HomeScreen(authApi: _authApi)),
   );
 
   @override

@@ -5,7 +5,7 @@ import '../data/auth_api.dart';
 import 'login_screen.dart';
 
 class LogoutService {
-  static Future<void> perform(BuildContext context) async {
+  static Future<void> perform(BuildContext context, {AuthApi? authApi}) async {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -16,19 +16,20 @@ class LogoutService {
     );
     String? message;
     try {
-      await AuthApi().logout();
+      await (authApi ?? AuthApi()).logout();
     } on ApiException {
       message =
           'Вы вышли на этом устройстве. Сервер не подтвердил отзыв сессии.';
     } finally {
       if (context.mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          MaterialPageRoute(builder: (_) => LoginScreen(authApi: authApi)),
           (_) => false,
         );
         if (message != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
         }
       }
     }

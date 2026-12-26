@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:detail_marking_recognition/features/auth/data/auth_api.dart';
 import 'package:detail_marking_recognition/features/auth/presentation/login_screen.dart';
@@ -20,13 +22,24 @@ void main() {
     addTearDown(() => CameraPlatform.instance = original);
   });
 
-  Future<void> start(WidgetTester tester, {required bool restore}) async {
+  Future<List<String>> start(
+    WidgetTester tester, {
+    required bool restore,
+    String login = 'user.demo',
+  }) async {
     final storage = MemoryTokens();
     if (!restore) storage.tokens = null;
     final requests = <String>[];
     final client = makeClient(storage, (options, _) {
       requests.add(options.uri.path);
-      return reply(nextTokens);
+      final payload = base64Url
+          .encode(utf8.encode(jsonEncode({'ad_login': login})))
+          .replaceAll('=', '');
+      return reply(
+        restore
+            ? {...nextTokens, 'access_token': 'header.$payload.signature'}
+            : {...nextTokens, 'ad_login': login},
+      );
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -44,10 +57,13 @@ void main() {
     expect(requests, [restore ? '/api/auth/refresh' : '/api/auth/login']);
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.text('Главная'), findsOneWidget);
+    expect(find.text(login), findsOneWidget);
+    expect(find.text('Выйти'), findsOneWidget);
     expect(find.text('Распознать'), findsOneWidget);
     expect(find.text('История'), findsOneWidget);
     expect(Navigator.canPop(tester.element(find.byType(HomeScreen))), isFalse);
     expect(camera.opened, 0);
+    return requests;
   }
 
   testWidgets('А49: главная после входа', (tester) async {
@@ -64,8 +80,44 @@ void main() {
     expect(find.byType(LoginScreen), findsNothing);
   });
 
+  testWidgets('Отмена выхода оставляет пользователя на главной', (
+    tester,
+  ) async {
+    final requests = await start(tester, restore: false);
+    await tester.tap(find.text('Выйти'));
+    await tester.pumpAndSettle();
+    expect(find.text('Выход из системы'), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(find.text('user.demo'), findsOneWidget);
+    expect(requests, ['/api/auth/login']);
+  });
+
+  testWidgets('Подтверждённый выход с главной завершает сеанс', (tester) async {
+    final requests = await start(tester, restore: true);
+    await tester.tap(find.text('Выйти'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Выйти'));
+    await tester.pumpAndSettle();
+    expect(requests, ['/api/auth/refresh', '/api/auth/logout']);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('user.demo'), findsNothing);
+    expect(Navigator.canPop(tester.element(find.byType(LoginScreen))), isFalse);
+  });
+
+  testWidgets('Длинный логин не вытесняет кнопку выхода', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await start(tester, restore: true, login: 'operator.' * 20);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Выйти'));
+    await tester.pumpAndSettle();
+    expect(find.text('Отмена'), findsOneWidget);
+  });
+
   testWidgets('А51: переход к съёмке и возврат на главную', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(authApi: AuthApi())));
     expect(camera.opened, 0);
     final position = tester.getCenter(find.text('Распознать'));
     await tester.tapAt(position);

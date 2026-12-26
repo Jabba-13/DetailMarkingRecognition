@@ -1,9 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../../auth/data/auth_api.dart';
+import '../../auth/presentation/logout_service.dart';
 import '../../camera/presentation/camera_screen.dart';
+import '../../recognition/presentation/widgets/exit_confirmation_dialog.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.authApi});
+
+  final AuthApi authApi;
+
+  void _showLogout(BuildContext context) {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    ExitConfirmationDialog.show(
+      context,
+      onConfirm: () => LogoutService.perform(context, authApi: authApi),
+    );
+  }
 
   void _openCamera(BuildContext context) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
@@ -24,7 +37,34 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Главная')),
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            const Text('Главная'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Tooltip(
+                message: authApi.loginName,
+                child: Text(
+                  authApi.loginName,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => _showLogout(context),
+            child: const Text('Выйти'),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

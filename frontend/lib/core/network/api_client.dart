@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -144,6 +146,21 @@ class ApiClient {
     _sessionVersion++;
     _refreshFuture = null;
     await _storage.saveTokens(tokens.accessToken, tokens.refreshToken);
+  }
+
+  // Логин из access-токена используется только для подписи на экране.
+  Future<String?> sessionLogin() async {
+    final parts = (await _storage.readTokens())?.accessToken.split('.');
+    if (parts == null || parts.length != 3) return null;
+    try {
+      final data = base64Url.decode(base64Url.normalize(parts[1]));
+      final claims = jsonDecode(utf8.decode(data));
+      final login = claims is Map ? claims['ad_login'] : null;
+      if (login is String && login.trim().isNotEmpty) return login.trim();
+    } on FormatException {
+      return null;
+    }
+    return null;
   }
 
   Future<bool> restoreSession() async {
