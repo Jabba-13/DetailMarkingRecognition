@@ -154,17 +154,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 80,
                     ),
                   ),
-                  if (ApiClient.allowServerChange) ...[
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: _isLoading ? null : _editServer,
-                      icon: const Icon(Icons.dns_outlined, size: 18),
-                      label: Text(
-                        _authApi.client.serverAddress,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 20),
                   Text('Вход', style: AppTextStyles.h2),
                   const SizedBox(height: 16),

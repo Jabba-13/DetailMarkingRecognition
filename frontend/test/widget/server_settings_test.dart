@@ -42,7 +42,12 @@ void main() {
     await t.tap(find.text('Отмена'));
     await t.pumpAndSettle();
     expect(client.serverAddress, 'http://old.test:28000');
-    await t.tap(find.text('http://old.test:28000'));
+    expect(find.byIcon(Icons.dns_outlined), findsNothing);
+    expect(find.text(client.serverAddress), findsNothing);
+    await t.tap(find.byType(SvgPicture));
+    await t.pumpAndSettle();
+    expect(find.byType(ServerDialog), findsNothing);
+    await t.longPress(find.byType(SvgPicture));
     await t.pumpAndSettle();
     await t.enterText(input, 'dmr.lan:99999');
     await t.tap(find.text('Сохранить'));
@@ -52,7 +57,8 @@ void main() {
     await t.enterText(input, 'dmr.lan');
     await t.tap(find.text('Сохранить'));
     await t.pumpAndSettle();
-    expect(find.text('http://dmr.lan:28000'), findsOneWidget);
+    expect(client.serverAddress, 'http://dmr.lan:28000');
+    expect(find.text(client.serverAddress), findsNothing);
     expect(find.byType(ServerDialog), findsNothing);
     for (final field in t.widgetList<TextField>(find.byType(TextField))) {
       expect(field.controller!.text, isEmpty);
