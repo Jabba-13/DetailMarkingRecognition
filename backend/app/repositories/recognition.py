@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, load_only, selectinload
 
 from app.db.models import DetectedField, MarkingPhoto, VerifiedField
 
@@ -52,6 +52,26 @@ class RecognitionRepository:
             )
         )
         return self.session.scalar(statement)
+
+    def get_history(self, user_id: int) -> list[tuple[int, MarkingPhoto]]:
+        """Нумеровать все подтверждения пользователя, выбрать пять последних."""
+        number = func.row_number().over(order_by=(MarkingPhoto.created_at, MarkingPhoto.id))
+        statement = (
+            select(number, MarkingPhoto)
+            .where(
+                MarkingPhoto.uploaded_by_user_id == user_id,
+                MarkingPhoto.verified_fields.any(),
+            )
+            .order_by(MarkingPhoto.created_at.desc(), MarkingPhoto.id.desc())
+            .limit(5)
+            .options(
+                load_only(MarkingPhoto.id, MarkingPhoto.created_at),
+                selectinload(MarkingPhoto.detected_fields).load_only(
+                    DetectedField.id, DetectedField.suggested_text
+                ),
+            )
+        )
+        return [(index, photo) for index, photo in self.session.execute(statement)]
 
     def iter_for_export(
         self,

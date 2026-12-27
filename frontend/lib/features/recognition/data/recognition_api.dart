@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import '../../../core/network/api_client.dart';
-import '../domain/recognition_result.dart';
 import '../domain/field_classes_response.dart';
+import '../domain/recognition_history_item.dart';
+import '../domain/recognition_result.dart';
 
 class RecognitionApi {
   RecognitionApi({ApiClient? client}) : _api = client ?? ApiClient();
@@ -28,6 +29,18 @@ class RecognitionApi {
   Future<FieldClassesResponse> fetchFieldClasses() async {
     final response = await _api.get<Map<String, dynamic>>('/field-classes');
     return FieldClassesResponse.fromJson(response.data!);
+  }
+
+  Future<List<RecognitionHistoryItem>> fetchHistory() async {
+    final response = await _api.get<Map<String, dynamic>>(
+      '/recognitions/history',
+    );
+    return (response.data!['items'] as List)
+        .map(
+          (item) =>
+              RecognitionHistoryItem.fromJson(item as Map<String, dynamic>),
+        )
+        .toList(growable: false);
   }
 
   Future<void> confirmResult(

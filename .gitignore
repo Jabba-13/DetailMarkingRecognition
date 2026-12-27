@@ -139,3 +139,6 @@ backend/certs/*
 
 dop_info/
 rosatom_assets.zip
+
+# Локальная копия Wiki
+/Проект Detail marking rekognition на вики/

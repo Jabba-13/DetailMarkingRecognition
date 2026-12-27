@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../auth/data/auth_api.dart';
 import '../../auth/presentation/logout_service.dart';
 import '../../camera/presentation/camera_screen.dart';
+import '../../recognition/data/recognition_api.dart';
 import '../../recognition/presentation/widgets/exit_confirmation_dialog.dart';
+import 'history_dialog.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.authApi});
@@ -26,12 +28,14 @@ class HomeScreen extends StatelessWidget {
     ).push(MaterialPageRoute<void>(builder: (_) => const CameraScreen()));
   }
 
-  void _showHistoryNotice(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Просмотр истории пока недоступен.')),
-      );
+  void _showHistory(BuildContext context) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    showDialog<void>(
+      context: context,
+      builder: (_) =>
+          HistoryDialog(api: RecognitionApi(client: authApi.client)),
+    );
   }
 
   @override
@@ -85,7 +89,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   OutlinedButton.icon(
-                    onPressed: () => _showHistoryNotice(context),
+                    onPressed: () => _showHistory(context),
                     icon: const Icon(Icons.history),
                     label: const Text('История'),
                     style: OutlinedButton.styleFrom(

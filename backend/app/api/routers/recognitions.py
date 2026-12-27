@@ -1,4 +1,4 @@
-"""Приём фотографии и исходный результат распознавания."""
+"""Распознавание, подтверждение, история пользователя и выгрузка датасета."""
 
 from html import escape
 from pathlib import Path
@@ -15,6 +15,7 @@ from app.schemas.auth import CurrentUser
 from app.schemas.recognition import (
     ConfirmRecognition,
     ExportDatasetRequest,
+    RecognitionHistory,
     RecognitionResult,
     SavedRecognition,
 )
@@ -89,6 +90,17 @@ async def recognize(
         await photo.close()
     response.headers["Cache-Control"] = "no-store"
     return await service.recognize(content, user.user_id)
+
+
+@router.get("/history", response_model=RecognitionHistory)
+def history(
+    request: Request,
+    response: Response,
+    user: Annotated[CurrentUser, Depends(current_user)],
+):
+    """Последние пять подтверждённых распознаваний текущего пользователя."""
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.recognition.get_history(user.user_id)
 
 
 @router.post("/{recognition_id}/confirm", response_model=SavedRecognition, status_code=201)

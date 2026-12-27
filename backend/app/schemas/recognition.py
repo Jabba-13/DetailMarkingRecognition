@@ -113,6 +113,16 @@ class SavedRecognition(BaseModel):
     created_at: datetime
 
 
+class RecognitionHistoryItem(BaseModel):
+    number: int = Field(gt=0)
+    created_at: datetime
+    text: str | None
+
+
+class RecognitionHistory(BaseModel):
+    items: list[RecognitionHistoryItem]
+
+
 class ExportDatasetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -32,6 +32,11 @@ void main() {
     final requests = <String>[];
     final client = makeClient(storage, (options, _) {
       requests.add(options.uri.path);
+      if (options.uri.path == '/api/recognitions/history') {
+        expect(options.method, 'GET');
+        expect(options.headers['Authorization'], 'Bearer new-access');
+        return reply({'items': []});
+      }
       final payload = base64Url
           .encode(utf8.encode(jsonEncode({'ad_login': login})))
           .replaceAll('=', '');
@@ -67,10 +72,18 @@ void main() {
   }
 
   testWidgets('А49: главная после входа', (tester) async {
-    await start(tester, restore: false);
+    final requests = await start(tester, restore: false);
     await tester.tap(find.text('История'));
     await tester.pumpAndSettle();
-    expect(find.text('Просмотр истории пока недоступен.'), findsOneWidget);
+    expect(requests, ['/api/auth/login', '/api/recognitions/history']);
+    expect(find.text('История распознаваний'), findsOneWidget);
+    expect(
+      find.text('У вас пока нет результатов распознавания.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Закрыть'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(camera.opened, 0);
   });

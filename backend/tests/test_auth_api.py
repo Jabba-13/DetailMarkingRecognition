@@ -93,8 +93,9 @@ def test_json_auth_flow_and_bearer_dependency(client):
     assert denied.json()["error"]["code"] == "INVALID_REFRESH_TOKEN"
 
 
-def test_missing_bearer_token_has_unified_error(client):
-    response = client.get("/protected")
+@pytest.mark.parametrize("path", ["/protected", "/api/recognitions/history"])
+def test_missing_bearer_token_has_unified_error(client, path):
+    response = client.get(path)
     assert response.status_code == 401
     assert response.json() == {
         "error": {

@@ -1,4 +1,4 @@
-"""Очередь инференса и временные результаты до подтверждения пользователем."""
+"""Распознавание, временные результаты и история подтверждённых записей."""
 
 import asyncio
 import logging
@@ -15,8 +15,14 @@ from app.core.config import Settings
 from app.core.exceptions import ApiError
 from app.cv.pipeline import RecognitionPipeline
 from app.repositories.field_class import FieldClassRepository
+from app.repositories.recognition import RecognitionRepository
 from app.schemas.field_class import FieldClassItem, FieldClassList
-from app.schemas.recognition import DetectedField, RecognitionResult
+from app.schemas.recognition import (
+    DetectedField,
+    RecognitionHistory,
+    RecognitionHistoryItem,
+    RecognitionResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +71,24 @@ class RecognitionService:
         if not set(FIELD_CLASS_NAMES.values()).issubset(names):
             raise ApiError(503, "FIELD_CLASSES_UNAVAILABLE", "Справочник классов полей не настроен")
         return FieldClassList(items=items, unknown_class_id=names[FIELD_CLASS_NAMES["unknown"]])
+
+    def get_history(self, user_id: int) -> RecognitionHistory:
+        items = []
+        with self.session_factory.begin() as session:
+            for number, photo in RecognitionRepository(session).get_history(user_id):
+                # Поля сохраняются в порядке, в котором их вернула модель.
+                fields = sorted(photo.detected_fields, key=lambda field: field.id)
+                text = "\n".join(
+                    field.suggested_text
+                    for field in fields
+                    if field.suggested_text and field.suggested_text.strip()
+                )
+                items.append(
+                    RecognitionHistoryItem(
+                        number=number, created_at=photo.created_at, text=text or None
+                    )
+                )
+        return RecognitionHistory(items=items)
 
     async def recognize(self, photo: bytes, user_id: int) -> RecognitionResult:
         if len(photo) > self.settings.MAX_IMAGE_BYTES:

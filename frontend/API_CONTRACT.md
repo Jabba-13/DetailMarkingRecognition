@@ -11,6 +11,7 @@
 | GET | /field-classes | Bearer | items: [{id, name}], unknown_class_id |
 | POST | /recognitions | Bearer, multipart-поле photo (JPEG/PNG) | recognition_id, expires_at, image: {width, height}, detected_fields |
 | POST | /recognitions/{UUID}/confirm | Bearer, JSON: confirmed: true, verified_fields | recognition_id, photo_id, status, created_at |
+| GET | /recognitions/history | Bearer | items: [{number, created_at, text}] |
 
 `detected_fields`: `field_class_id`, `suggested_text` (строка или null),
 `polygon` (список пар координат).
@@ -24,6 +25,14 @@
 Первое подтверждение возвращает 201, повтор с теми же данными — 200.
 Изменение уже сохранённого результата возвращает 409.
 Истёкший или недоступный пользователю временный результат возвращает 404.
+
+История содержит до пяти подтверждённых распознаваний владельца токена,
+от новых к старым. Сервер нумерует результаты каждого пользователя с 1
+в порядке сохранения. При совпадении времени порядок определяет UUID снимка.
+`created_at` содержит дату и время сохранения в ISO 8601 с часовым поясом.
+В `text` исходные непустые строки `suggested_text` разделены переводом строки.
+Если ни одна строка не распознана, `text` равен `null`.
+Пустая история возвращается с кодом 200 и телом `{"items": []}`.
 
 Формат всех ошибок:
 
