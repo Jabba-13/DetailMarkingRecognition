@@ -87,7 +87,7 @@ def test_corrected_fields_reach_dataset_after_storage_retry(
     assert history.status_code == 200
     assert history.headers["Cache-Control"] == "no-store"
     assert history.json()["items"] == [
-        {"number": 1, "created_at": saved.json()["created_at"], "text": "КМ.001/02\n0007"}
+        {"number": 1, "created_at": saved.json()["created_at"], "text": "КМ.001/03\n0007"}
     ]
 
     # Отделяем снимок от записей других тестов при выгрузке за день.
@@ -136,7 +136,7 @@ def test_history_shows_only_the_users_five_latest_confirmed_results(workflow):
                         DetectedField(**field, suggested_text=None if day == 6 else f"М-{day}")
                     ],
                     verified_fields=(
-                        [] if day == 9 else [VerifiedField(**field, confirmed_text="верно")]
+                        [] if day == 9 else [VerifiedField(**field, confirmed_text=f"К-{day}")]
                     ),
                 )
             )
@@ -148,7 +148,7 @@ def test_history_shows_only_the_users_five_latest_confirmed_results(workflow):
     assert response.status_code == 200
     items = response.json()["items"]
     assert [item["number"] for item in items] == [7, 6, 5, 4, 3]
-    assert [item["text"] for item in items] == ["М-7", None, "М-5", "М-4", "М-3"]
+    assert [item["text"] for item in items] == ["К-7", "К-6", "К-5", "К-4", "К-3"]
     assert [datetime.fromisoformat(item["created_at"]) for item in items] == [
         datetime(2026, 1, day, 12, 30, tzinfo=UTC) for day in (7, 6, 5, 4, 3)
     ]

@@ -66,8 +66,8 @@ class RecognitionRepository:
             .limit(5)
             .options(
                 load_only(MarkingPhoto.id, MarkingPhoto.created_at),
-                selectinload(MarkingPhoto.detected_fields).load_only(
-                    DetectedField.id, DetectedField.suggested_text
+                selectinload(MarkingPhoto.verified_fields).load_only(
+                    VerifiedField.id, VerifiedField.confirmed_text
                 ),
             )
         )

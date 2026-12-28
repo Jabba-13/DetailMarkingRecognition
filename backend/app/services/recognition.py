@@ -76,12 +76,10 @@ class RecognitionService:
         items = []
         with self.session_factory.begin() as session:
             for number, photo in RecognitionRepository(session).get_history(user_id):
-                # Поля сохраняются в порядке, в котором их вернула модель.
-                fields = sorted(photo.detected_fields, key=lambda field: field.id)
+                # Сохраняем порядок полей из подтверждения пользователя.
+                fields = sorted(photo.verified_fields, key=lambda field: field.id)
                 text = "\n".join(
-                    field.suggested_text
-                    for field in fields
-                    if field.suggested_text and field.suggested_text.strip()
+                    field.confirmed_text for field in fields if field.confirmed_text.strip()
                 )
                 items.append(
                     RecognitionHistoryItem(
